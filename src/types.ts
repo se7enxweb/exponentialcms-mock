@@ -118,6 +118,67 @@ export interface MockSiteData {
   objects: MockObject[];
   nodes: MockNode[];
   tags: MockTag[];
+  /** The published layouts of the page builder (explayouts). */
+  layouts?: MockLayout[];
+  /** Which page gets which layout (the rules of explayouts). */
+  layoutRules?: MockLayoutRule[];
+}
+
+/** A block of a layout zone (explayouts_block), with its parameters, its collection and the blocks in it. */
+export interface MockLayoutBlock {
+  id: number;
+  /** The block definition: list, title, html, two_columns ... */
+  definition: string;
+  viewType?: string;
+  itemViewType?: string;
+  name?: string;
+  /** Its stored position in its zone or container (default: the order given). */
+  position?: number;
+  /** The placeholder of its parent container (left, right, main). */
+  placeholder?: string;
+  /** Its parameters by name, as stored (strings). */
+  parameters?: Record<string, string>;
+  /** Its collection: manual (the node ids placed by hand, in order) or dynamic (no items; the query runs at render). */
+  collection?: { type: 'manual' | 'dynamic'; nodeIds?: number[] };
+  /** The blocks inside it (a container). */
+  children?: MockLayoutBlock[];
+}
+
+/**
+ * A zone of a layout; with both linkedLayoutId and linkedZone it shows the blocks of the zone at the end of that link
+ * chain (normally a zone of a shared layout) instead of its own.
+ */
+export interface MockLayoutZone {
+  identifier: string;
+  linkedLayoutId?: number;
+  linkedZone?: string;
+  blocks?: MockLayoutBlock[];
+}
+
+/** A published layout (explayouts_layout). */
+export interface MockLayout {
+  id: number;
+  identifier: string;
+  name?: string;
+  /** The layout type (explayouts.ini [LayoutType_*]). */
+  type?: string;
+  /** Its zones are linked into other layouts (a header, a footer). */
+  shared?: boolean;
+  /** The group of its layout type: a layout of the group admin is never answered (default site). */
+  group?: 'site' | 'mail' | 'admin';
+  /** ISO 8601. */
+  modified?: string;
+  zones: MockLayoutZone[];
+}
+
+/**
+ * A rule that gives a page a layout: the URL alias of the page ('' is the front page), and with subtree also every page
+ * below it. The most specific rule wins: an exact one before a subtree one, a longer alias before a shorter one.
+ */
+export interface MockLayoutRule {
+  urlAlias: string;
+  subtree?: boolean;
+  layoutId: number;
 }
 
 /** A siteaccess of the mock: what X-Siteaccess names. */

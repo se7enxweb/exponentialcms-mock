@@ -34,5 +34,8 @@
 - Updated: Rate limit headers on every answer, refusals included, which count too; an API key in the address is
   refused; `reset()` restores keys and persisted queries and closes subscriptions at once; webhooks are signed with
   node:crypto, so `@exponentialcms/client` is an optional peer.
+- Added: The layouts of the page builder: `.layout()` of the site builder (zones, linked zones, blocks, parameters,
+  manual and dynamic collections, containers, rules by URL alias and subtree), the root query `layout` and
+  `Location.layout` as the kernel answers them, in the default schema; `exampleSite()` has three layouts.
 - Added: A contract test that compares the answers of a real site and of the mock (`npm run test:contract` with
   `EXPONENTIAL_CONTRACT_URL`), and one that loads a site's own schema (`EXPONENTIAL_SITE_SDL`).

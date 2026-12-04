@@ -32,6 +32,7 @@ import {
   type MockContext,
 } from './context.js';
 import { MockApiError } from './errors.js';
+import { layoutForPath, layoutQuery, layoutValue } from './layouts.js';
 import { mutationResolvers, verifyPreviewToken } from './mutations.js';
 import { excerpt, htmlFromXml, isEmptyRichText, textFromXml } from './richtext.js';
 import type { MockEvent, MockNode, MockObject, MockTag } from './types.js';
@@ -571,7 +572,7 @@ function locationFields(): Record<string, MockResolver> {
     content: r((ref, ctx) => contentAt(ctx, node(ctx, ref), ref.requested)),
     parent: r((ref, ctx) => contentAt(ctx, ctx.store.node(node(ctx, ref).parentId), ref.requested)),
     children: r((ref, ctx, args) => childrenOf(ctx, ref.nodeId, args, ref.requested)),
-    layout: () => null,
+    layout: r((ref, ctx) => layoutValue(ctx, layoutForPath(ctx, ctx.store.urlAlias(ref.nodeId, ctx.siteaccess.rootNodeId)))),
   };
 }
 
@@ -670,7 +671,7 @@ function queryFields(): Record<string, MockResolver> {
       const found = ctx.store.data.tags.filter((t) => (keyword !== undefined ? t.keyword.toLowerCase() === keyword.toLowerCase() : t.parentId === parentId && t.mainTagId === 0));
       return found.slice(offset, offset + limit).map((t) => tagValue(ctx, t, optionalString(args['language'])));
     },
-    layout: () => null,
+    layout: (_source, args, ctx) => layoutQuery(ctx, args),
   };
 }
 

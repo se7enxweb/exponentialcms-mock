@@ -53,6 +53,46 @@ const site = mockSite({ languages: ['eng-GB', 'ger-DE'], rootName: 'Home' })
   (standard), 2 (users), 3 (media) and 6 (restricted); 2 and 6 cannot be read anonymously. State groups `ez_lock`
   and `review` (`draft`, `approved`, `rejected`).
 
+### Layouts of the page builder
+
+`.layout(layout, rules)` adds a published layout (explayouts) and the pages it is given to, and the root query
+`layout(id | identifier | urlAlias)` and `Location.layout` answer it as the kernel does:
+
+```ts
+const site = mockSite()
+  .folder({ name: 'News', nodeId: 60 }, (news) => news.article({ title: 'Hello', nodeId: 61 }))
+  .layout({ id: 2, identifier: 'header_footer', shared: true, zones: [{ identifier: 'header', blocks: [{ id: 1, definition: 'html', parameters: { content: '<b>Brand</b>' } }] }] })
+  .layout(
+    {
+      id: 29,
+      identifier: 'home',
+      zones: [
+        { identifier: 'header', linkedLayoutId: 2, linkedZone: 'header' },   // shows the shared zone's blocks
+        { identifier: 'main', blocks: [
+          { id: 10, definition: 'title', parameters: { title: 'Welcome' } },
+          { id: 11, definition: 'list', viewType: 'grid', collection: { type: 'manual', nodeIds: [61] } },
+          { id: 12, definition: 'two_columns', children: [{ id: 13, definition: 'text', placeholder: 'left', parameters: { content: 'Left' } }] },
+        ] },
+      ],
+    },
+    ['', { urlAlias: 'news', subtree: true }],   // the front page, and News with every page below it
+  );
+```
+
+- A rule is an URL alias (`''` is the front page) or `{ urlAlias, subtree: true }`; an exact rule wins over a subtree
+  rule, a longer alias over a shorter one.
+- A zone is linked only with both `linkedLayoutId` (above 0) and `linkedZone` (not empty); it then shows the blocks
+  of the zone at the end of the link chain, as the kernel's `resolveLinkedSource()` follows it: any target layout
+  (normally one with `shared: true`), and a cycle or a target that does not exist stops at the last zone reached.
+  `linkedLayoutId` and `linkedZone` are answered each as stored (`0` and `''` are `null`).
+- Empty view types, names and placeholders of blocks are `null`; the layout name and type are answered as stored.
+  Blocks are in their stored `position` (default: the order given). A layout with `group: 'admin'` is never
+  answered, and `layout(id: 1, identifier: null)` counts two arguments, as on a real site.
+- `items` are the content of a manual collection the user may read, in order; a dynamic collection has none (its query
+  runs when the site renders the page). The answer names the cache tags of those items; there is no tag of the layout
+  itself, as on a real site.
+- Only published layouts exist in the mock, as only published layouts are answered by the API.
+
 ### Generating it from a site's summary
 
 ```ts
@@ -236,7 +276,8 @@ tags, the fault that answered and the user and siteaccess.
 ## A site's own schema and extensions
 
 `createMockServer({ schema })` takes the schema of any site (`exp:graphql:schema`): the class types are read from its
-descriptions, or exactly from `classes` (the summary). Root fields of extensions (layouts, migrations) answer `null` or
+descriptions, or exactly from `classes` (the summary). The layouts of the page builder answer from `.layout()` (see
+Layouts); root fields of other extensions (migrations, the website sidebar) answer `null` or
 an empty list; give them answers with `resolvers`:
 
 ```ts

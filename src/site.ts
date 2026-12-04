@@ -8,7 +8,7 @@
  *     .image({ name: 'Harbour', remoteId: 'harbour', image: { fileName: 'harbour.jpg', width: 1600, height: 900 } });
  */
 
-import type { MockLanguage, MockNode, MockObject, MockSection, MockSiteData, MockStateGroup, MockTag, MockUser } from './types.js';
+import type { MockLanguage, MockLayout, MockNode, MockObject, MockSection, MockSiteData, MockStateGroup, MockTag, MockUser } from './types.js';
 import { isoTime } from './util.js';
 
 /** The names of common content languages. */
@@ -214,6 +214,25 @@ export class SiteBuilder extends ContentBuilder {
     return this;
   }
 
+  /**
+   * A published layout of the page builder (explayouts), and the pages it is given to: an URL alias ('' is the front
+   * page), or `{ urlAlias, subtree: true }` for a page and every page below it.
+   *
+   *   mockSite().layout({ id: 29, identifier: 'home', zones: [{ identifier: 'main', blocks: [{ id: 1, definition: 'title', parameters: { title: 'Welcome' } }] }] }, [''])
+   */
+  layout(layout: MockLayout, rules: (string | { urlAlias: string; subtree?: boolean })[] = []): this {
+    const layouts = (this.state.data.layouts ??= []);
+    if (layouts.some((l) => l.id === layout.id || l.identifier === layout.identifier)) {
+      throw new Error(`mockSite: the layout ${layout.id} (${layout.identifier}) is taken`);
+    }
+    layouts.push(structuredClone(layout));
+    const list = (this.state.data.layoutRules ??= []);
+    for (const rule of rules) {
+      list.push(typeof rule === 'string' ? { urlAlias: rule, layoutId: layout.id } : { urlAlias: rule.urlAlias, layoutId: layout.id, ...(rule.subtree ? { subtree: true } : {}) });
+    }
+    return this;
+  }
+
   /** The site data, ready for createMockServer({ site }). */
   build(): MockSiteData {
     return structuredClone(this.state.data);
@@ -227,9 +246,74 @@ export class SiteBuilder extends ContentBuilder {
  *                 > About (63, translated: Über uns)
  *                 > Media (64) > Harbour (65, an image, remote id harbour)
  *
+ * and three layouts: "Header / Footer" (2, shared: zones header and footer), "Home" (29, the front page: its header
+ * and footer zones linked to the shared layout, a title, a manual list of both stories and a two-column container in
+ * main) and "Section" (30, News and every page below it: a linked header, a dynamic list).
+ *
  *   const mock = createMockServer({ site: exampleSite() });
  */
 export function exampleSite(): SiteBuilder {
+  return exampleContent()
+    .layout({
+      id: 2,
+      identifier: 'header_footer',
+      name: 'Header / Footer',
+      type: 'layout_header_footer',
+      shared: true,
+      modified: '2026-01-01T09:00:00Z',
+      zones: [
+        { identifier: 'header', blocks: [{ id: 1, definition: 'html', name: 'Brand', parameters: { content: '<strong>Example</strong>' } }] },
+        { identifier: 'footer', blocks: [{ id: 2, definition: 'text', name: 'Imprint', parameters: { content: 'Example Ltd., Harbour Road 1' } }] },
+      ],
+    })
+    .layout(
+      {
+        id: 29,
+        identifier: 'home',
+        name: 'Home',
+        type: 'layout_1',
+        modified: '2026-01-02T09:00:00Z',
+        zones: [
+          { identifier: 'header', linkedLayoutId: 2, linkedZone: 'header' },
+          {
+            identifier: 'main',
+            blocks: [
+              { id: 10, definition: 'title', name: 'Welcome', parameters: { title: 'Welcome to the harbour', use_link: '0' } },
+              { id: 11, definition: 'list', viewType: 'grid', itemViewType: 'standard', name: 'Stories', parameters: { title: 'Latest stories' }, collection: { type: 'manual', nodeIds: [61, 62] } },
+              {
+                id: 12,
+                definition: 'two_columns',
+                viewType: 'two_columns_50_50',
+                name: 'Columns',
+                children: [
+                  { id: 13, definition: 'text', placeholder: 'left', parameters: { content: 'Left column' } },
+                  { id: 14, definition: 'single', placeholder: 'right', parameters: { node_id: '63' }, collection: { type: 'manual', nodeIds: [63] } },
+                ],
+              },
+            ],
+          },
+          { identifier: 'footer', linkedLayoutId: 2, linkedZone: 'footer' },
+        ],
+      },
+      [''],
+    )
+    .layout(
+      {
+        id: 30,
+        identifier: 'section',
+        name: 'Section',
+        type: 'layout_2',
+        modified: '2026-01-03T09:00:00Z',
+        zones: [
+          { identifier: 'header', linkedLayoutId: 2, linkedZone: 'header' },
+          { identifier: 'main', blocks: [{ id: 20, definition: 'list', viewType: 'list', parameters: { title: 'More' }, collection: { type: 'dynamic' } }] },
+        ],
+      },
+      [{ urlAlias: 'news', subtree: true }],
+    );
+}
+
+function exampleContent(): SiteBuilder {
   return mockSite({ languages: ['eng-GB', 'ger-DE'] })
     .folder({ name: 'News', sortField: 'PUBLISHED', sortOrder: 'DESC', short_description: 'What happens, and why.' }, (news) =>
       news

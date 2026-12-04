@@ -1,7 +1,8 @@
 # The default schema of @exponentialcms/mock: the root types, the interface Content, the value types of the core
 # datatypes and four classes (folder, article, image, user), taken from the schema an Exponential 6.0 site exports
-# (exp:graphql:schema), with the names and argument types unchanged. Extensions (layouts, migrations, the website
-# sidebar) are left out. Pass a site's own schema to createMockServer({ schema }) to test against that one.
+# (exp:graphql:schema), with the names and argument types unchanged. The layouts of the page builder (explayouts,
+# active by default) are in; the other extensions (migrations, the website sidebar) are left out. Pass a site's own
+# schema to createMockServer({ schema }) to test against that one.
 
 type Query {
   "The content at a location, by one of: the node id, the remote id of the location, the path string (/1/2/58/) or the URL alias (about/company)."
@@ -140,6 +141,9 @@ type Query {
     "The translation of the keywords (eng-GB); default: the main one."
     language: String
   ): [Tag!]!
+
+  "A published layout of the page builder (explayouts), by exactly one of: its id, its identifier, or the URL alias of a page (the layout its rules give that page; \"\" is the front page)."
+  layout(id: Int, identifier: String, urlAlias: String): Layout
 }
 
 "Changes to content, with the rights of the user who sends them; recorded in the audit."
@@ -581,6 +585,80 @@ type Location {
     "Cursor pagination: the items after this cursor (instead of offset)."
     after: String
   ): ContentConnection!
+
+  "The layout of the page builder the rules give the page of this location (explayouts)."
+  layout: Layout
+}
+
+"A published layout of the page builder (explayouts): its zones and their blocks."
+type Layout {
+  id: Int!
+  identifier: String!
+  name: String
+
+  "The layout type (explayouts.ini [LayoutType_*])."
+  type: String
+
+  "Its zones are linked into other layouts (a header, a footer)."
+  shared: Boolean!
+
+  modified: String
+  zones: [LayoutZone!]!
+
+  "One zone, by its identifier (main, left ...)."
+  zone(identifier: String!): LayoutZone
+}
+
+"A zone of a layout and its blocks; a zone linked to a zone of a shared layout shows that zone's blocks."
+type LayoutZone {
+  identifier: String!
+
+  "The shared layout it is linked to."
+  linkedLayoutId: Int
+
+  "The zone of the shared layout it shows."
+  linkedZone: String
+
+  blocks: [LayoutBlock!]!
+}
+
+"A block of a zone: what it shows (its definition and view type), its parameters, the content of its collection, and the blocks in it."
+type LayoutBlock {
+  id: Int!
+
+  "The block definition (explayouts.ini [BlockDefinition_*]): list, title, html ..."
+  definition: String!
+
+  viewType: String
+
+  "How the block shows each of its items."
+  itemViewType: String
+
+  name: String
+  position: Int
+
+  "The placeholder of its parent container it sits in."
+  placeholder: String
+
+  parameters: [LayoutBlockParameter!]!
+
+  "One parameter's value, by its name."
+  parameter(name: String!): String
+
+  "manual or dynamic; null for a block without a collection."
+  collectionType: String
+
+  "The content of the block's collection placed by hand, at their locations, as the user may read it (a dynamic collection's query runs when the page renders)."
+  items: [Content!]!
+
+  "The blocks inside it (a container)."
+  children: [LayoutBlock!]!
+}
+
+"A parameter of a block: its name and its value as stored."
+type LayoutBlockParameter {
+  name: String!
+  value: String
 }
 
 "What a list is sorted by."
