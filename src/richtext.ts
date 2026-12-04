@@ -1,6 +1,8 @@
 /**
  * Rich text of the mock: the XML the kernel stores (ezxmltext, and the DocBook of ezrichtext), made from plain text or
- * simple HTML the way a mutation's `format: TEXT` and `format: HTML` make it, and read back as HTML, text and excerpt.
+ * simple HTML the way a mutation's `format: TEXT` and `format: HTML` make it, and read back as HTML, text, excerpt and
+ * links. As in the kernel, an external address is stored as an entry of the URL table (`<link url_id="3">`, the
+ * site's `urls`), a link to content by its node or object id (`<link node_id="61">`).
  */
 
 import { escapeXml, unescapeXml } from './util.js';
@@ -31,6 +33,7 @@ function attribute(tag: string, name: string): string | undefined {
 export function xmlFromHtml(html: string): string {
   let out = '';
   const open: string[] = [];
+  const links: boolean[] = [];
   let inParagraph = false;
   const ensureParagraph = (): void => {
     if (!inParagraph && open.length === 0) {
@@ -88,10 +91,22 @@ export function xmlFromHtml(html: string): string {
     if (name === 'a') {
       ensureParagraph();
       if (closing) {
-        out += '</link>';
+        if (links.pop()) out += '</link>';
       } else {
-        const href = attribute(token, 'href') ?? '';
-        out += `<link url="${escapeXml(/^(https?:|mailto:|tel:|\/|#)/i.test(href) ? href : '#')}">`;
+        // eznode://61 and ezobject://51 link content, #part a part of the page, a safe address the URL table (as url=,
+        // which storedLinks() turns into url_id); an unsafe address keeps its text only, as the kernel refuses it
+        const href = (attribute(token, 'href') ?? '').trim();
+        const content = /^ez(node|object):\/\/(\d+)(?:#([A-Za-z0-9_.-]+))?$/i.exec(href);
+        const anchor = content?.[3] ? ` anchor_name="${escapeXml(content[3])}"` : '';
+        const element = content
+          ? `<link ${content[1]?.toLowerCase() === 'node' ? 'node_id' : 'object_id'}="${content[2] ?? ''}"${anchor}>`
+          : /^#[A-Za-z0-9_.-]+$/.test(href)
+            ? `<link anchor_name="${escapeXml(href.slice(1))}">`
+            : safeUrl(href) !== null
+              ? `<link url="${escapeXml(href)}">`
+              : '';
+        links.push(element !== '');
+        out += element;
       }
       continue;
     }
@@ -106,6 +121,78 @@ export function xmlFromHtml(html: string): string {
     out += `</${open.pop() ?? 'paragraph'}>`;
   }
   return `${XML_HEAD}${SECTION_OPEN}${out}</section>\n`;
+}
+
+/** The schemes an external address of a link may have; an address without a scheme is relative to the site. */
+const SAFE_SCHEMES = ['http', 'https', 'mailto', 'tel'];
+
+/**
+ * An external address a front end may link to, as the kernel's RichText.links gives it: http, https, mailto, tel or
+ * relative; entities, spaces and control characters do not hide a scheme. Anything else (javascript:, data: ...) is
+ * null.
+ */
+export function safeUrl(url: string | null | undefined): string | null {
+  const trimmed = (url ?? '').trim();
+  if (trimmed === '') return null;
+  const decode = (text: string): string =>
+    unescapeXml(text.replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16))).replace(/&colon;/gi, ':').replace(/&tab;/gi, '\t').replace(/&newline;/gi, '\n'));
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is removed here
+  const probe = decode(decode(trimmed)).replace(/[\u0000- \u007f]+/g, '');
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(probe);
+  if (scheme) return SAFE_SCHEMES.includes((scheme[1] ?? '').toLowerCase()) ? trimmed : null;
+  return /^[^/?#]*:/.test(probe) ? null : trimmed;
+}
+
+/** The attributes of a <link> of the stored XML, as the kernel reads them. */
+export interface StoredLink {
+  urlId: number | null;
+  /** The address of the old fixture form `<link url="...">` or of an `href` attribute. */
+  href: string | null;
+  nodeId: number | null;
+  objectId: number | null;
+  nodeRemoteId: string | null;
+  objectRemoteId: string | null;
+  view: string | null;
+  anchor: string | null;
+}
+
+function linkOf(token: string): StoredLink {
+  const int = (name: string): number | null => {
+    const value = (attribute(token, name) ?? '').trim();
+    return /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null;
+  };
+  const text = (name: string): string | null => {
+    const value = (attribute(token, name) ?? '').trim();
+    return value === '' ? null : value;
+  };
+  const view = text('view');
+  return {
+    urlId: int('url_id'),
+    href: text('url') ?? text('href') ?? text('xlink:href'),
+    nodeId: int('node_id'),
+    objectId: int('object_id'),
+    nodeRemoteId: text('node_remote_id'),
+    objectRemoteId: text('object_remote_id'),
+    view: view !== null && /^[A-Za-z0-9_-]+$/.test(view) ? view : null,
+    anchor: text('anchor_name'),
+  };
+}
+
+/** Every <link> of stored XML, in the order of the document. */
+export function storedLinks(xml: string): StoredLink[] {
+  return (xml.match(/<link\b[^>]*>/g) ?? []).map(linkOf);
+}
+
+/**
+ * Stored XML as the kernel stores it: a `<link url="...">` (the old fixture form, and what xmlFromHtml() writes)
+ * becomes `<link url_id="N">` with the address in the URL table (`urlId` finds or adds its entry).
+ */
+export function storeLinks(xml: string, urlId: (url: string) => number): string {
+  return xml.replace(/<link\b[^>]*>/g, (token) => {
+    const url = attribute(token, 'url');
+    if (url === undefined || attribute(token, 'url_id') !== undefined) return token;
+    return token.replace(/\surl\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/i, ` url_id="${urlId(url)}"`);
+  });
 }
 
 /** Whether a text is XML of rich text (ezxmltext or DocBook) rather than plain text. */
@@ -133,8 +220,11 @@ const XML_TO_HTML: Record<string, string> = {
   programlisting: 'pre',
 };
 
-/** The HTML of stored rich text, as a site shows it (links keep safe addresses only). */
-export function htmlFromXml(xml: string): string {
+/**
+ * The HTML of stored rich text, as a site shows it (links keep safe addresses only). `linkHref` gives the address of
+ * a link (the mock's RichText.links resolution); without it only the old `url=` and `href` forms have one.
+ */
+export function htmlFromXml(xml: string, linkHref?: (link: StoredLink) => string | null): string {
   let out = '';
   const stack: string[] = [];
   let depth = 0;
@@ -174,7 +264,8 @@ export function htmlFromXml(xml: string): string {
       if (closing) {
         out += '</a>';
       } else {
-        const href = attribute(token, 'url') ?? attribute(token, 'xlink:href') ?? '#';
+        const link = linkOf(token);
+        const href = (linkHref ? linkHref(link) : link.urlId === null ? safeUrl(link.href) : null) ?? '#';
         out += `<a href="${escapeXml(/^(https?:|mailto:|tel:|\/|#)/i.test(href) ? href : '#')}">`;
       }
       continue;

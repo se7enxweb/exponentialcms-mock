@@ -2,6 +2,15 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: `RichText.links` (the type `RichTextLink` of Exponential 6.0.15) in the default schema and the resolvers:
+  every link of the stored XML with `urlId`, `url`, `nodeId`, `objectId`, the remote ids, `href` and `anchor`,
+  resolved as the kernel resolves it with the user's rights, the purge tags of the linked locations in the answer.
+- Updated: rich text links are stored as the kernel stores them: an external address in the URL table (`urls` of the
+  site data, `MockUrl`, `mock.store.urlId()` / `url()`) named by `url_id`, content by `node_id` / `object_id`
+  (`eznode://` and `ezobject://` in HTML), an anchor by `anchor_name`; a script address keeps its text only. The old
+  fixture form `<link url="...">` is converted on load and in `RAW` mutations. `RichText.html` links the resolved
+  addresses.
+
 - Added: `createMockServer()`: Exponential's GraphQL API in memory, real GraphQL execution (graphql-js) against the
   schema of a site, with `fetch` for `createClient({ fetch })` (no network) and `handle(request)` for Web Requests.
 - Added: `startMockServer()`: the same over node:http on `/api/graphql` and `/api/graphql/subscribe`.

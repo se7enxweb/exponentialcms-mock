@@ -55,7 +55,7 @@ await server.close();
 
 - `mockSite(options)` builds a tree in code: `.folder()`, `.article()`, `.image()`, `.user()` and `.content(classIdentifier, fields)`,
   each with a callback for its children, `.tag()` and `.layout()` (a layout of the page builder and its rules). Fields
-  take friendly values: plain text or HTML for rich text,
+  take friendly values: plain text or HTML for rich text (`<a href="eznode://61">` and `ezobject://51` link content),
   `{ fileName, width, height, alt }` for an image, a remote id for a relation. Ids are predictable (objects from 50,
   nodes from 60; the root folder is object 1 at node 2) or given (`id`, `nodeId`, `remoteId`).
 - `exampleSite()` is a small ready-made site (news with articles, a translated page, an image, and three layouts: a

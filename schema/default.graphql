@@ -756,6 +756,36 @@ type RichText {
 
   "The start of the plain text, cut at a word."
   excerpt(length: Int = 200): String
+
+  "Every link of the stored XML, in the order of the document, with the address the site links to (resolved with the reader's rights)."
+  links: [RichTextLink!]!
+}
+
+"A link of a rich text field (a <link> of the stored XML) and the address the site itself links to."
+type RichTextLink {
+  "The url_id of the link: an entry of the table of external addresses."
+  urlId: Int
+
+  "The external address (of url_id, or the href of the link): http, https, mailto, tel or relative; null for any other scheme."
+  url: String
+
+  "The node the link names (node_id), or the node of the content the reader may read."
+  nodeId: Int
+
+  "The content object the link names (object_id), or the one of the node the reader may read."
+  objectId: Int
+
+  "The remote id of the node (as stored, or of the node the reader may read)."
+  nodeRemoteId: String
+
+  "The remote id of the content object (as stored, or of the content the reader may read)."
+  objectRemoteId: String
+
+  "The address the site links to: url, or the URL alias of the content in this siteaccess; null when the reader may not read the content, it does not exist, or the address is unsafe."
+  href: String
+
+  "The anchor of the link (anchor_name), already added to href after a #."
+  anchor: String
 }
 
 "An image field. Every size is an image alias of image.ini (original, small, large ...), made when first asked for."

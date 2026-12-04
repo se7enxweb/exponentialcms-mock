@@ -95,6 +95,12 @@ export interface MockNode {
   segment: string;
 }
 
+/** An external address of rich text links (an entry of the kernel's table ezurl): `<link url_id="id">` names it. */
+export interface MockUrl {
+  id: number;
+  url: string;
+}
+
 export interface MockTag {
   id: number;
   keyword: string;
@@ -118,6 +124,8 @@ export interface MockSiteData {
   objects: MockObject[];
   nodes: MockNode[];
   tags: MockTag[];
+  /** The external addresses rich text links name by url_id (the kernel's table ezurl); filled from the links of the fixtures. */
+  urls?: MockUrl[];
   /** The published layouts of the page builder (explayouts). */
   layouts?: MockLayout[];
   /** Which page gets which layout (the rules of explayouts). */

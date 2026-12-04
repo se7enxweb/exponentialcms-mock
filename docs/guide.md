@@ -109,6 +109,22 @@ value: text, rich text XML, images with sizes, dates in ISO 8601, prices, links,
 keywords, selections from the field's options, relations to earlier objects (images for image relations), tags. Every
 second object is translated into the further languages. The same seed gives the same site, byte for byte.
 
+### Rich text links
+
+Links are stored as the kernel stores them: an external address as an entry of the URL table
+(`<link url_id="3">`, the site's `urls`, filled from the fixtures), a link to content by its node or object id
+(`<link node_id="61">`). In HTML of a fixture or of `format: HTML`, `<a href="eznode://61">`, `ezobject://51` and
+`#part` link content and anchors; a script address keeps its text only. Stored XML in the old fixture form
+`<link url="...">` is still accepted and converted on load (and in a `RAW` mutation). `RichText.links` answers
+every link as the kernel does: `href` is the address in the siteaccess (the URL alias of content the user may read,
+the address of the URL table when it is `http`, `https`, `mailto`, `tel` or relative), `null` for what does not
+exist or may not be read, and the answer names the purge tags of the linked locations. `RichText.html` links the same
+addresses.
+
+```graphql
+{ node(id: 61) { ... on article { body { xml links { urlId url nodeId objectId href anchor } } } } }
+```
+
 ### Changing it in a test
 
 `mock.store` is the site in memory: `mock.store.object(51)`, `mock.store.node(61)`, `mock.store.data` (sections,

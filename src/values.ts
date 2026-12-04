@@ -6,7 +6,7 @@
 
 import type { ClassFieldInfo } from './classes.js';
 import { MockApiError } from './errors.js';
-import { looksLikeRichTextXml, textFromXml, xmlFromHtml, xmlFromText } from './richtext.js';
+import { looksLikeRichTextXml, storeLinks, textFromXml, xmlFromHtml, xmlFromText } from './richtext.js';
 import { isRecord } from './util.js';
 
 export interface StoredImage {
@@ -31,6 +31,8 @@ export interface ValueContext {
   resolveObject(ref: number | string): number | null;
   /** A tag id by id or keyword (null: no such tag). */
   resolveTag(ref: number | string): number | null;
+  /** The id of an external address in the site's URL table, added when it is not there yet (the kernel's ezurl). */
+  urlId(url: string): number;
 }
 
 const RICH_TEXT = new Set(['ezxmltext', 'ezrichtext']);
@@ -126,12 +128,14 @@ export function normalizeValue(raw: unknown, ctx: ValueContext): unknown {
       return typeof raw === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(raw) ? (raw.length === 5 ? `${raw}:00` : raw) : null;
     case 'ezxmltext':
     case 'ezrichtext': {
-      if (isRecord(raw) && typeof raw['xml'] === 'string') return { xml: raw['xml'] };
-      if (isRecord(raw) && typeof raw['html'] === 'string') return { xml: xmlFromHtml(raw['html']) };
+      // links are stored as the kernel stores them: <link url="..."> of a fixture becomes url_id (storeLinks)
+      const stored = (xml: string): { xml: string } => ({ xml: storeLinks(xml, (url) => ctx.urlId(url)) });
+      if (isRecord(raw) && typeof raw['xml'] === 'string') return stored(raw['xml']);
+      if (isRecord(raw) && typeof raw['html'] === 'string') return stored(xmlFromHtml(raw['html']));
       const text = String(raw);
       if (text.trim() === '') return null;
-      if (looksLikeRichTextXml(text)) return { xml: text };
-      return { xml: /<[a-z][^>]*>/i.test(text) ? xmlFromHtml(text) : xmlFromText(text) };
+      if (looksLikeRichTextXml(text)) return stored(text);
+      return stored(/<[a-z][^>]*>/i.test(text) ? xmlFromHtml(text) : xmlFromText(text));
     }
     case 'ezimage': {
       const value = typeof raw === 'string' ? { fileName: raw } : isRecord(raw) ? raw : {};
@@ -279,9 +283,9 @@ export function valueFromInput(input: { value?: string | null; format?: string |
     case 'ezrichtext': {
       if (value === null || value.trim() === '') return null;
       if (format === 'TEXT') return { xml: xmlFromText(value) };
-      if (format === 'HTML') return { xml: xmlFromHtml(value) };
+      if (format === 'HTML') return { xml: storeLinks(xmlFromHtml(value), (url) => ctx.urlId(url)) };
       if (!looksLikeRichTextXml(value)) throw bad(field, 'a RAW rich text value is its XML (or send format: TEXT or HTML)');
-      return { xml: value };
+      return { xml: storeLinks(value, (url) => ctx.urlId(url)) };
     }
     default:
       break;

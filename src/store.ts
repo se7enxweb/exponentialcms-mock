@@ -101,7 +101,23 @@ export class MockStore {
         if (typeof ref === 'number') return this.data.tags.some((t) => t.id === ref) ? ref : null;
         return this.data.tags.find((t) => t.keyword === ref || t.remoteId === ref)?.id ?? null;
       },
+      urlId: (url) => this.urlId(url),
     };
+  }
+
+  /** The id of an external address in the URL table (`urls`, the kernel's ezurl), added when it is not there yet. */
+  urlId(url: string): number {
+    const urls = (this.data.urls ??= []);
+    const found = urls.find((u) => u.url === url);
+    if (found) return found.id;
+    const id = urls.reduce((max, u) => Math.max(max, u.id), 0) + 1;
+    urls.push({ id, url });
+    return id;
+  }
+
+  /** The address of an entry of the URL table, or undefined. */
+  url(id: number): string | undefined {
+    return this.data.urls?.find((u) => u.id === id)?.url;
   }
 
   /** The name of an object from its fields: name, title, first and last name, else the first text. */

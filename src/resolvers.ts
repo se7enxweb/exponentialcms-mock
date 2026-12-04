@@ -34,7 +34,7 @@ import {
 import { MockApiError } from './errors.js';
 import { layoutForPath, layoutQuery, layoutValue } from './layouts.js';
 import { mutationResolvers, verifyPreviewToken } from './mutations.js';
-import { excerpt, htmlFromXml, isEmptyRichText, textFromXml } from './richtext.js';
+import { excerpt, htmlFromXml, isEmptyRichText, safeUrl, storedLinks, textFromXml, type StoredLink } from './richtext.js';
 import type { MockEvent, MockNode, MockObject, MockTag } from './types.js';
 import { cursorOf, isRecord, positionOf } from './util.js';
 import { valueText, type StoredFile, type StoredImage } from './values.js';
@@ -422,12 +422,97 @@ function imageValue(ctx: MockContext, ref: ContentRef, object: MockObject, field
   };
 }
 
-function richTextValue(xml: string): Record<string, unknown> {
+/** A link of RichText.links, as the kernel answers it. */
+interface RichTextLinkValue {
+  urlId: number | null;
+  url: string | null;
+  nodeId: number | null;
+  objectId: number | null;
+  nodeRemoteId: string | null;
+  objectRemoteId: string | null;
+  href: string | null;
+  anchor: string | null;
+}
+
+/** An address of the site in the siteaccess (a URL alias, a module view, a relative address). */
+function siteUrl(ctx: MockContext, path: string): string {
+  return `${ctx.siteaccess.baseUrl}/${path.replace(/^\/+/, '')}`;
+}
+
+/**
+ * A link of stored rich text resolved as the kernel resolves it (RichText.links, the site's XHTML output): the address
+ * of the URL table (http, https, mailto, tel or relative only), the URL alias of content the user may read (of the
+ * main node of an object), content/view/<view>/<node> for a link with a view, #anchor added; null for what does not
+ * exist or may not be read, and then nothing more about it than the XML says. Notes the tags of linked locations.
+ */
+function resolveRichTextLink(ctx: MockContext, link: StoredLink): RichTextLinkValue {
+  const out: RichTextLinkValue = {
+    urlId: link.urlId,
+    url: null,
+    nodeId: link.nodeId,
+    objectId: link.objectId,
+    nodeRemoteId: link.nodeRemoteId,
+    objectRemoteId: link.objectRemoteId,
+    href: null,
+    anchor: link.anchor,
+  };
+  const external = (url: string | null): void => {
+    out.url = safeUrl(url);
+    out.href = out.url === null ? null : /^[a-z][a-z0-9+.-]*:/i.test(out.url) || out.url.startsWith('//') || out.url.startsWith('#') ? out.url : siteUrl(ctx, out.url);
+  };
+  let node: MockNode | undefined;
+  let internal = false;
+  let objectChecked = false;
+  if (link.urlId !== null) {
+    external(ctx.store.url(link.urlId) ?? null);
+  } else if (link.nodeId !== null) {
+    internal = true;
+    node = ctx.store.node(link.nodeId);
+  } else if (link.objectId !== null) {
+    internal = true;
+    objectChecked = true;
+    const object = ctx.store.object(link.objectId);
+    node = object && canRead(ctx, object, undefined) ? ctx.store.mainNode(object.id) : undefined;
+  } else if (link.href !== null) {
+    external(link.href);
+  } else if (link.nodeRemoteId !== null) {
+    internal = true;
+    node = ctx.store.nodeByRemoteId(link.nodeRemoteId);
+  } else if (link.objectRemoteId !== null) {
+    internal = true;
+    objectChecked = true;
+    const object = ctx.store.objectByRemoteId(link.objectRemoteId);
+    node = object && canRead(ctx, object, undefined) ? ctx.store.mainNode(object.id) : undefined;
+  } else if (link.anchor !== null) {
+    out.href = `#${link.anchor}`;
+    return out;
+  }
+  if (internal && node && node.objectId > 0) {
+    const object = ctx.store.object(node.objectId);
+    if (object && (objectChecked || canRead(ctx, object, node))) {
+      out.nodeId ??= node.id;
+      out.objectId ??= object.id;
+      out.nodeRemoteId ??= node.remoteId;
+      out.objectRemoteId ??= object.remoteId;
+      out.href = siteUrl(ctx, link.view !== null ? `content/view/${link.view}/${node.id}` : ctx.store.urlAlias(node.id, ctx.siteaccess.rootNodeId));
+      ctx.tags.add(`l${node.id}`);
+      if (node.parentId > 0) ctx.tags.add(`pl${node.parentId}`);
+      for (const id of ctx.store.pathIds(node.id)) {
+        if (id !== 1) ctx.tags.add(`p${id}`);
+      }
+    }
+  }
+  if (out.href !== null && link.anchor !== null) out.href += `#${link.anchor}`;
+  return out;
+}
+
+function richTextValue(ctx: MockContext, xml: string): Record<string, unknown> {
   return {
     xml,
-    html: () => htmlFromXml(xml),
+    html: () => htmlFromXml(xml, (link) => resolveRichTextLink(ctx, link).href),
     text: () => textFromXml(xml),
     excerpt: (args: Args) => excerpt(textFromXml(xml), optionalInt(args['length']) ?? 200),
+    links: () => storedLinks(xml).map((link) => resolveRichTextLink(ctx, link)),
   };
 }
 
@@ -457,7 +542,7 @@ function fieldValue(ctx: MockContext, ref: ContentRef, field: ClassFieldInfo, in
   switch (named.name) {
     case 'RichText': {
       const xml = isRecord(value) && typeof value['xml'] === 'string' ? value['xml'] : '';
-      return xml === '' || isEmptyRichText(xml) ? null : richTextValue(xml);
+      return xml === '' || isEmptyRichText(xml) ? null : richTextValue(ctx, xml);
     }
     case 'Image':
       return isRecord(value) ? imageValue(ctx, ref, object, field, index, value as unknown as StoredImage) : null;
