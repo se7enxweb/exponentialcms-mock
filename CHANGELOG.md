@@ -4,7 +4,9 @@
 
 - Added: `RichText.links` (the type `RichTextLink` of Exponential 6.0.15) in the default schema and the resolvers:
   every link of the stored XML with `urlId`, `url`, `nodeId`, `objectId`, the remote ids, `href` and `anchor`,
-  resolved as the kernel resolves it with the user's rights, the purge tags of the linked locations in the answer.
+  resolved as the kernel resolves it with the user's rights, the purge tags of the linked locations in the answer
+  (and `l<node>` / `c<object>` of ids that did not resolve), `//host` refused, at most 500 links resolved per field.
+  `RichText.html` names no tags of linked locations, as the kernel's does not.
 - Updated: rich text links are stored as the kernel stores them: an external address in the URL table (`urls` of the
   site data, `MockUrl`, `mock.store.urlId()` / `url()`) named by `url_id`, content by `node_id` / `object_id`
   (`eznode://` and `ezobject://` in HTML), an anchor by `anchor_name`; a script address keeps its text only. The old

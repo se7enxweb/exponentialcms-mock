@@ -422,6 +422,9 @@ function imageValue(ctx: MockContext, ref: ContentRef, object: MockObject, field
   };
 }
 
+/** The most links of one rich text field that are resolved (the kernel's expGraphQLRichTextLinks::MAX_LINKS). */
+const MAX_RICH_TEXT_LINKS = 500;
+
 /** A link of RichText.links, as the kernel answers it. */
 interface RichTextLinkValue {
   urlId: number | null;
@@ -445,7 +448,7 @@ function siteUrl(ctx: MockContext, path: string): string {
  * main node of an object), content/view/<view>/<node> for a link with a view, #anchor added; null for what does not
  * exist or may not be read, and then nothing more about it than the XML says. Notes the tags of linked locations.
  */
-function resolveRichTextLink(ctx: MockContext, link: StoredLink): RichTextLinkValue {
+function resolveRichTextLink(ctx: MockContext, link: StoredLink, noteTags: boolean): RichTextLinkValue {
   const out: RichTextLinkValue = {
     urlId: link.urlId,
     url: null,
@@ -458,7 +461,7 @@ function resolveRichTextLink(ctx: MockContext, link: StoredLink): RichTextLinkVa
   };
   const external = (url: string | null): void => {
     out.url = safeUrl(url);
-    out.href = out.url === null ? null : /^[a-z][a-z0-9+.-]*:/i.test(out.url) || out.url.startsWith('//') || out.url.startsWith('#') ? out.url : siteUrl(ctx, out.url);
+    out.href = out.url === null ? null : /^[a-z][a-z0-9+.-]*:/i.test(out.url) || out.url.startsWith('#') ? out.url : siteUrl(ctx, out.url);
   };
   let node: MockNode | undefined;
   let internal = false;
@@ -495,12 +498,19 @@ function resolveRichTextLink(ctx: MockContext, link: StoredLink): RichTextLinkVa
       out.nodeRemoteId ??= node.remoteId;
       out.objectRemoteId ??= object.remoteId;
       out.href = siteUrl(ctx, link.view !== null ? `content/view/${link.view}/${node.id}` : ctx.store.urlAlias(node.id, ctx.siteaccess.rootNodeId));
-      ctx.tags.add(`l${node.id}`);
-      if (node.parentId > 0) ctx.tags.add(`pl${node.parentId}`);
-      for (const id of ctx.store.pathIds(node.id)) {
-        if (id !== 1) ctx.tags.add(`p${id}`);
+      if (noteTags) {
+        ctx.tags.add(`l${node.id}`);
+        if (node.parentId > 0) ctx.tags.add(`pl${node.parentId}`);
+        for (const id of ctx.store.pathIds(node.id)) {
+          if (id !== 1) ctx.tags.add(`p${id}`);
+        }
       }
     }
+  }
+  // an id that did not resolve: its later publish purges the answer, as in the kernel
+  if (noteTags && internal && out.href === null) {
+    if (link.nodeId !== null) ctx.tags.add(`l${link.nodeId}`);
+    else if (link.objectId !== null) ctx.tags.add(`c${link.objectId}`);
   }
   if (out.href !== null && link.anchor !== null) out.href += `#${link.anchor}`;
   return out;
@@ -509,10 +519,17 @@ function resolveRichTextLink(ctx: MockContext, link: StoredLink): RichTextLinkVa
 function richTextValue(ctx: MockContext, xml: string): Record<string, unknown> {
   return {
     xml,
-    html: () => htmlFromXml(xml, (link) => resolveRichTextLink(ctx, link).href),
+    // the kernel's html names no tags of linked locations; links does
+    html: () => htmlFromXml(xml, (link) => resolveRichTextLink(ctx, link, false).href),
     text: () => textFromXml(xml),
     excerpt: (args: Args) => excerpt(textFromXml(xml), optionalInt(args['length']) ?? 200),
-    links: () => storedLinks(xml).map((link) => resolveRichTextLink(ctx, link)),
+    // at most MAX_RICH_TEXT_LINKS are resolved, as in the kernel; the others are listed as stored with href null
+    links: () =>
+      storedLinks(xml).map((link, i) =>
+        i < MAX_RICH_TEXT_LINKS
+          ? resolveRichTextLink(ctx, link, true)
+          : { urlId: link.urlId, url: null, nodeId: link.nodeId, objectId: link.objectId, nodeRemoteId: link.nodeRemoteId, objectRemoteId: link.objectRemoteId, href: null, anchor: link.anchor },
+      ),
   };
 }
 

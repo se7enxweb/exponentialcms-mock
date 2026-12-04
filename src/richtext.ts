@@ -128,16 +128,28 @@ const SAFE_SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
 /**
  * An external address a front end may link to, as the kernel's RichText.links gives it: http, https, mailto, tel or
- * relative; entities, spaces and control characters do not hide a scheme. Anything else (javascript:, data: ...) is
- * null.
+ * relative; entities (numeric ones also without a semicolon), spaces and control characters do not hide a scheme.
+ * Anything else (javascript:, data: ..., and a protocol-relative //host) is null.
  */
 export function safeUrl(url: string | null | undefined): string | null {
   const trimmed = (url ?? '').trim();
   if (trimmed === '') return null;
+  // numeric entities with or without the semicolon, as a browser reads them; beyond U+10FFFF left as they are
   const decode = (text: string): string =>
-    unescapeXml(text.replace(/&#x([0-9a-f]+);?/gi, (_m, hex: string) => String.fromCodePoint(parseInt(hex, 16))).replace(/&colon;/gi, ':').replace(/&tab;/gi, '\t').replace(/&newline;/gi, '\n'));
+    unescapeXml(
+      text
+        .replace(/&#(?:x([0-9a-f]{1,8})|([0-9]{1,10}));?/gi, (entity, hex: string | undefined, dec: string | undefined) => {
+          const code = hex !== undefined ? parseInt(hex, 16) : Number(dec);
+          return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+        })
+        .replace(/&colon;/gi, ':')
+        .replace(/&tab;/gi, '\t')
+        .replace(/&newline;/gi, '\n'),
+    );
   // eslint-disable-next-line no-control-regex -- control characters are exactly what is removed here
   const probe = decode(decode(trimmed)).replace(/[\u0000- \u007f]+/g, '');
+  // browsers read a backslash as a slash: //host, \\host and \/host are other hosts, refused as the kernel does
+  if (probe.replace(/\\/g, '/').startsWith('//')) return null;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(probe);
   if (scheme) return SAFE_SCHEMES.includes((scheme[1] ?? '').toLowerCase()) ? trimmed : null;
   return /^[^/?#]*:/.test(probe) ? null : trimmed;

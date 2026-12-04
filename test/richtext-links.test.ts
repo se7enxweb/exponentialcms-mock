@@ -107,10 +107,26 @@ test('a script address of the URL table, a missing node and a view: as the kerne
   assert.equal(links[3]?.href, `${BASE}/content/view/line/64`);
 });
 
-test('the answer names the purge tags of the linked locations', async () => {
+test('the answer names the purge tags of the linked locations, and of ids that did not resolve; html names none', async () => {
   const mock = linksMock();
-  const result = await clientOf(mock, { key: WRITE_KEY }).execute('{ node(id: 67) { ... on article { body { links { href } } } } }');
+  const client = clientOf(mock, { key: WRITE_KEY });
+  const result = await client.execute('{ node(id: 67) { ... on article { body { links { href } } } } }');
   for (const tag of ['l64', 'l66', 'p64', 'pl2']) assert.ok(result.cacheTags.includes(tag), tag);
+  const missing = await client.execute('{ node(id: 68) { ... on article { intro { links { href } } } } }');
+  assert.ok(missing.cacheTags.includes('l999'), 'a missing node: its later publish purges the answer');
+  const html = await client.execute('{ node(id: 67) { ... on article { body { html } } } }');
+  assert.ok(!html.cacheTags.includes('l64'), 'like the kernel, html names no tags of linked locations');
+  const anonymous = await clientOf(mock).execute('{ node(id: 67) { ... on article { body { links { href } } } } }');
+  assert.ok(anonymous.cacheTags.includes('l66'), 'a node the user may not read is tagged too');
+});
+
+test('a fixture with a code point beyond U+10FFFF and a protocol-relative address loads and links nothing unsafe', async () => {
+  const mock = createMockServer({
+    site: demoSite().article({ title: 'Odd', body: `${SECTION}<paragraph><link url="//evil.example/">far</link> <link url="/a&#99999999;b">odd</link></paragraph></section>` }),
+    siteaccesses: [{ name: 'site', languages: ['eng-GB'], rootNodeId: 2 }],
+  });
+  const answer = await clientOf(mock).request<Answer>(QUERY, { id: 67 });
+  assert.deepEqual(answer.node.body?.links.map((l) => [l.url, l.href]), [[null, null], ['/a&#99999999;b', `${BASE}/a&#99999999;b`]]);
 });
 
 test('a mutation with format HTML or RAW stores links as the kernel does', async () => {
@@ -131,9 +147,9 @@ test('a mutation with format HTML or RAW stores links as the kernel does', async
 });
 
 test('the helpers: safe addresses, stored links and the conversion of url=', () => {
-  for (const url of ['https://a.example/', 'mailto:a@example.com', 'tel:+4930', '/path', 'path/x', '#top', '?q=1'])
+  for (const url of ['https://a.example/', 'mailto:a@example.com', 'tel:+4930', '/path', 'path/x', '#top', '?q=1', '&#99999999;x', '&#x7FFFFFFF;x'])
     assert.equal(safeUrl(url), url, url);
-  for (const url of ['javascript:alert(1)', ' JavaScript:x', 'java\tscript:x', 'java&#x09;script:x', 'javascript&colon;x', 'data:text/html,x', 'ftp://x', '', null])
+  for (const url of ['javascript:alert(1)', ' JavaScript:x', 'java\tscript:x', 'java&#x09;script:x', 'javascript&colon;x', '&#106avascript:x', 'java&#9script:x', '//evil.example/', '\\\\evil.example', '\\/evil.example', 'data:text/html,x', 'ftp://x', '', null])
     assert.equal(safeUrl(url), null, String(url));
   const ids = new Map<string, number>();
   const urlId = (url: string): number => ids.get(url) ?? (ids.set(url, ids.size + 1), ids.size);

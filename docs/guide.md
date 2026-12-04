@@ -118,8 +118,10 @@ Links are stored as the kernel stores them: an external address as an entry of t
 `<link url="...">` is still accepted and converted on load (and in a `RAW` mutation). `RichText.links` answers
 every link as the kernel does: `href` is the address in the siteaccess (the URL alias of content the user may read,
 the address of the URL table when it is `http`, `https`, `mailto`, `tel` or relative), `null` for what does not
-exist or may not be read, and the answer names the purge tags of the linked locations. `RichText.html` links the same
-addresses.
+exist or may not be read, and the answer names the purge tags of the linked locations (and `l<node>` / `c<object>` of
+an id that did not resolve). A protocol-relative address (`//host`) is refused like an unsafe scheme; at most 500 links
+of a field are resolved. `RichText.html` links the same addresses but, like the kernel's, names no tags of linked
+locations.
 
 ```graphql
 { node(id: 61) { ... on article { body { xml links { urlId url nodeId objectId href anchor } } } } }
