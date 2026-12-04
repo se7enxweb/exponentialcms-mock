@@ -1,0 +1,240 @@
+# Guide: testing with @exponentialcms/mock
+
+## Setup
+
+```ts
+import { createClient, apiKey } from '@exponentialcms/client';
+import { createMockServer, exampleSite } from '@exponentialcms/mock';
+
+const mock = createMockServer({
+  site: exampleSite(),
+  keys: [
+    { key: 'expk_reader', scopes: ['graphql:read'] },
+    { key: 'expk_writer', scopes: ['graphql:read', 'graphql:write'] },
+  ],
+});
+const anonymous = createClient({ url: 'https://www.example.com', fetch: mock.fetch });
+const editor = createClient({ url: 'https://www.example.com', fetch: mock.fetch, auth: apiKey('expk_writer') });
+```
+
+Call `mock.reset()` between tests (in `beforeEach`): the site goes back to what was given, and the journal, the
+request log, the faults, the rate counters and the automatic persisted queries are emptied.
+
+## The site
+
+### Writing it as code
+
+```ts
+import { mockSite } from '@exponentialcms/mock';
+
+const site = mockSite({ languages: ['eng-GB', 'ger-DE'], rootName: 'Home' })
+  .folder({ name: 'News', sortField: 'PUBLISHED', sortOrder: 'DESC' }, (news) =>
+    news
+      .article({ title: 'Hello', intro: 'The first story.', body: '<p>With <strong>HTML</strong>.</p>', image: 'harbour' })
+      .article({ title: 'Hidden story', hidden: true }),
+  )
+  .folder({ name: 'About', translations: { 'ger-DE': { name: 'Über uns' } } })
+  .image({ name: 'Harbour', remoteId: 'harbour', image: { fileName: 'harbour.jpg', width: 1600, height: 1200, alt: 'Boats' } })
+  .folder({ name: 'Staff', sectionId: 6 })   // a section anonymous users may not read
+  .folder({ name: 'Old', trashed: true })    // in the trash, for restoreContent
+  .tag('Topics', { id: 1 })
+  .tag('Pasta', { parentId: 1 });
+```
+
+- The root folder is object 1 at node 2; new objects count from 50 and nodes from 60, in the order you add them, so a
+  test can name them. Give `id`, `nodeId`, `remoteId` or `nodeRemoteId` to fix one.
+- The keys besides the fields: `sectionId`, `ownerId`, `language`, `published`, `modified`, `hidden`, `priority`,
+  `sortField`, `sortOrder`, `urlAlias` (the part of the address), `states`, `translations`, `alwaysAvailable`,
+  `trashed`.
+- Fields go by attribute identifier (`name`, also for the field `name_field`). Rich text takes plain text (a paragraph
+  per block), simple HTML or the stored XML; an image a file name or `{ fileName, width, height, alt, mimeType }`; a
+  relation a remote id or an object id; a selection option names or ids; keywords a comma list or an array.
+- The users: the anonymous user (10) and the administrator (14), the owner of everything by default. Sections 1
+  (standard), 2 (users), 3 (media) and 6 (restricted); 2 and 6 cannot be read anonymously. State groups `ez_lock`
+  and `review` (`draft`, `approved`, `rejected`).
+
+### Generating it from a site's summary
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { createMockServer, generateContent } from '@exponentialcms/mock';
+
+const sdl = await readFile('schema.graphql', 'utf8');            // exp:graphql:schema
+const summary = JSON.parse(await readFile('summary.json', 'utf8')); // exp:graphql:schema --format=summary
+const mock = createMockServer({ schema: sdl, classes: summary, site: generateContent(summary, { seed: 1, perClass: 3, languages: ['eng-GB', 'ger-DE'] }) });
+```
+
+Containers go below the root (some nested), the other classes below the containers. Every datatype gets a sensible
+value: text, rich text XML, images with sizes, dates in ISO 8601, prices, links, e-mail addresses at example.com,
+keywords, selections from the field's options, relations to earlier objects (images for image relations), tags. Every
+second object is translated into the further languages. The same seed gives the same site, byte for byte.
+
+### Changing it in a test
+
+`mock.store` is the site in memory: `mock.store.object(51)`, `mock.store.node(61)`, `mock.store.data` (sections,
+users, tags). Change it directly for a case the mutations do not reach (a user who may read but not write:
+`mock.store.data.users.push({ id: 20, login: 'reader', name: 'Reader', canWrite: false })` and a key with `userId: 20`).
+
+## Queries
+
+Every root query of the kernel answers: `node`, `content` (and `content(id, version)`), `preview`, `children`, `search`,
+`currentUser`, `siteaccess`, `translations`, `contentClasses`, `tag` and `tags`. The rules:
+
+- `node` needs exactly one of `id`, `remoteId`, `path`, `urlAlias` (`""` and `/` are the root of the siteaccess);
+  otherwise `BAD_USER_INPUT`. Content that is not there, hidden, trashed or in a section the user may not read is `null`.
+- Lists: `limit`/`offset` or `first`/`after` (the cursor is the kernel's, `base64("exp:<position>")`; a cursor it did
+  not give is `BAD_USER_INPUT`), `depth`, `classes` (an unknown class is left out), `sortField`/`sortOrder` (default:
+  the parent's), `totalCount`. `DefaultListLimit` 25 and `MaxListLimit` 100, both in `limits`.
+- `search` needs a text or a filter (`BAD_USER_INPUT`). The default engine, like the kernel's, finds by words only and
+  answers empty `facets`; `searchEngine: 'eZSolr'` finds by filters alone and counts the facets `class`, `section`,
+  `year` and `author`.
+- Languages: the siteaccess's languages pick the translation; `language` asks for another and falls back when the
+  object has none; `language` and `languages` of the content say what was read.
+- `contentClasses` and `__schema` need a signed-in request (`INTROSPECTION_DISABLED` otherwise), or
+  `introspection: 'enabled'`.
+- Depth (12) and complexity (1000) are checked before a query runs, with the kernel's counting.
+
+### Siteaccesses
+
+```ts
+createMockServer({
+  siteaccesses: [
+    { name: 'site', languages: ['eng-GB'], rootNodeId: 2 },
+    { name: 'ger', languages: ['ger-DE', 'eng-GB'] },
+    { name: 'intranet', enabled: false },          // 404 DISABLED
+    { name: 'public', mutations: false },          // a read-only API
+  ],
+});
+```
+
+`X-Siteaccess` picks one; an unknown name answers in the first, as a real site answers in the one of its host.
+
+## Mutations
+
+All of them: `createContent`, `updateContent`, `translateContent`, `publishDraft`, `deleteContent`, `moveContent`,
+`hideContent`, `revealContent`, `addLocation`, `assignSection`, `setObjectStates`, `restoreContent`, `uploadImage`
+(multipart, as the client sends a `File`), `uploadFromUrl` (with `uploadFromUrlHosts`) and `createPreviewToken`.
+
+- Who: anonymous requests (unless `anonymousMutations`), keys without `graphql:write`, public keys and `GET` are
+  `FORBIDDEN`; with `mutations: false` a mutation is `DISABLED`. Content the user may not read is `NOT_FOUND`; content
+  it may read but not change (`canWrite: false`) `FORBIDDEN`; a top-level location is never moved or removed.
+- Input: fields in the string format of their datatype (an integer as digits, a date as a Unix time, a selection by
+  option names separated by `|`, a relation list by ids separated by `-`), rich text with `format: TEXT` or `HTML`;
+  wrong input is `BAD_USER_INPUT`, as is a missing required field of new content.
+- Drafts: `publish: false` leaves a draft (new content has no location until `publishDraft`); `content(id, version)`
+  reads it for its author or an editor; `createPreviewToken` makes a signed token that `preview(token)` reads without
+  signing in, until it expires (`now` lets a test move the clock).
+- Workflows: `workflow: ({ mutation, contentId }) => 'PENDING' | 'CANCELLED' | undefined` holds or cancels a publish.
+
+## Faults: testing retries and error handling
+
+```ts
+mock.faults.serverError({ status: 503, times: 2 });   // two 503s, then the real answer
+mock.faults.rateLimit({ retryAfter: 1 });             // 429 RATE_LIMITED, Retry-After: 1
+mock.faults.shieldChallenge();                        // 429 with Request-Shield-Challenge
+mock.faults.networkError({ times: 3 });               // fetch rejects; over HTTP the connection drops
+mock.faults.timeout();                                // no answer until the client aborts
+mock.faults.delay(200);                               // the real answer, late
+mock.faults.respond(200, '<html>maintenance</html>'); // anything else
+mock.faults.clear();
+```
+
+Each takes `times`, `endpoint` (`graphql`, `subscribe`) and `match(request)`. The real rate limits are on too
+(`rateLimit: { anonymous: 120, limit: 600, publicKey: 3000, windowSeconds: 60 }`, or `false`).
+
+## Persisted queries
+
+```ts
+const mock = createMockServer({ persistedQueries: { menu: 'query Menu { children(parentId: 2) { nodes { name url } } }' } });
+await client.persisted('menu');           // GET ?id=menu
+mock.persist(queryText, 'articles');      // returns the SHA-256
+```
+
+Apollo's automatic persisted queries work as on a real site: a hash alone answers `PERSISTED_QUERY_NOT_FOUND` until a
+signed-in request sent the text with it (`automaticPersistedQueries`), a wrong hash is `BAD_USER_INPUT`, and
+`persistedQueriesOnly: 'anonymous'` refuses other queries of anonymous requests with `PERSISTED_QUERY_REQUIRED`.
+
+## Revalidation by webhooks
+
+Every mutation notes its events (`publish`, `update`, `trash`, `delete`, `move`, `hide`, `reveal`, and `mutation`
+with the mutation's name) in the journal. Send them to the webhook route of your app, signed as the kernel signs them:
+
+```ts
+import { createWebhookReceiver, webhookResponse } from '@exponentialcms/client';
+
+const receiver = createWebhookReceiver({ secret: 'test-secret', invalidate: (tags) => cache.purge(tags) });
+const route = async (request: Request) => webhookResponse(await receiver(request));
+
+await editor.request('mutation { updateContent(id: 51, fields: [{ identifier: "title", value: "New" }]) { status } }');
+const deliveries = await mock.webhooks.deliver(route, { secret: 'test-secret' });   // or a URL of a running app
+assert.equal(deliveries[0]?.status, 204);
+```
+
+`deliver` sends what this target has not had yet (or `events`), filtered by `kinds` (default: every kind of the
+kernel but `clear`, as an end point with an empty `Events[]`). `signWith` forges a signature and `timestamp` an old
+time, for the receiver's 401. `mock.webhooks.ping()` sends a test event, `mock.webhooks.request(event)` builds the
+signed request without sending it, and `mock.emitEvent({ event: 'clear', data: { scope: 'content' } })` adds an event
+of your own (a cache clear, a package's kind).
+
+## Subscriptions
+
+`/api/graphql/subscribe` speaks graphql-sse ("distinct connections") as the kernel does: `: subscribed`, then an
+`event: next` with `id: 1.<n>` per event the subscriber may read, after its kind and filters (`classes`, `parentId`,
+`subtreeId`); `Last-Event-ID` replays what was missed. Anonymous subscriptions are `FORBIDDEN` unless
+`anonymousSubscriptions`. `mock.closeSubscriptions()` ends every stream (the client reconnects), and
+`heartbeatSeconds` and `subscriptionMaxDuration` set the timers (0 switches them off).
+
+```ts
+for await (const event of client.subscribe('subscription { contentPublished(classes: ["article"]) { objectId content { name } } }')) { ... }
+```
+
+## Assertions
+
+```ts
+mock.assertRequested({ operationName: 'Page', variables: { alias: 'news' } }, 1);
+mock.assertNotRequested({ query: 'search' });
+mock.assertEvents([{ event: 'publish' }, { event: 'mutation', mutation: 'createContent' }]);
+mock.lastRequest?.cacheTags;            // ['ez-all', 'c50', ...]
+mock.findRequests({ status: 429 });
+```
+
+Each request record has the method, path, headers (lower case), body, query, variables, operation name (from the
+document when the request does not name it), the persisted id, status, response headers, the parsed answer, the cache
+tags, the fault that answered and the user and siteaccess.
+
+## A site's own schema and extensions
+
+`createMockServer({ schema })` takes the schema of any site (`exp:graphql:schema`): the class types are read from its
+descriptions, or exactly from `classes` (the summary). Root fields of extensions (layouts, migrations) answer `null` or
+an empty list; give them answers with `resolvers`:
+
+```ts
+createMockServer({
+  schema: sdl,
+  resolvers: { Query: { migrationStatus: () => ({ pending: 0, failed: 0, orphans: 0, total: 3, ready: true, warnings: [], errors: [] }) } },
+});
+```
+
+A resolver throws `new MockApiError('FORBIDDEN', '...')` for an error with a kernel code; any other error is answered
+as `INTERNAL` without its message, as the kernel does.
+
+## Checking the mock against a real site
+
+```sh
+EXPONENTIAL_CONTRACT_URL=https://demo.example.com npm run test:contract
+EXPONENTIAL_SITE_SDL=schema.graphql EXPONENTIAL_SITE_SUMMARY=summary.json npm run test:contract
+```
+
+The first sends the same anonymous reads to the site and the mock and compares the shapes of the answers, the error
+codes and paths, the headers and the kinds of cache tags. The second loads the site's schema with generated content
+and checks that every class type answers its fields; with both, a class fragment is compared with the real site.
+
+## Troubleshooting
+
+- **`VALIDATION` on a class field**: ask for it in an inline fragment (`... on article { title }`), as on a real site.
+- **`null` where content exists**: it is hidden, trashed, in a section the user may not read, or not translated into
+  a language the siteaccess shows and not always available.
+- **A test hangs on a subscription**: leave the loop (or abort the signal); `mock.closeSubscriptions()` ends every
+  stream, and `server.close()` of `startMockServer` too.
+- **A changed default schema**: run `node scripts/embed-schema.mjs` after editing `schema/default.graphql`; a test
+  checks that the two agree.

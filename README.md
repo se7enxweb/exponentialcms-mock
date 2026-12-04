@@ -1,0 +1,110 @@
+# @exponentialcms/mock
+
+An in-memory mock of the GraphQL API of the [Exponential CMS](https://github.com/se7enxweb/exponential), for unit and
+end-to-end tests of apps and of the SDK packages. It runs real GraphQL (graphql-js) against the schema of a site, so a
+query that a real site refuses is refused here too, with the same error codes, and it answers from a content tree in
+memory: lookups by id, remote id, path and URL alias, lists with cursors, search, languages, rights, drafts and preview
+tokens, the mutations, cache tags, persisted queries, API keys, rate limits, subscriptions over SSE and signed
+webhooks. TypeScript, ESM and CommonJS, Node 20+, one runtime dependency (`graphql`).
+
+> Status: 1.0.0, not published yet. Peer: `@exponentialcms/client`.
+
+```sh
+npm install --save-dev @exponentialcms/mock @exponentialcms/client
+```
+
+## Quick start
+
+```ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createClient, apiKey } from '@exponentialcms/client';
+import { createMockServer, mockSite } from '@exponentialcms/mock';
+
+const mock = createMockServer({
+  site: mockSite().folder({ name: 'News' }, (news) => news.article({ title: 'Hello', intro: 'The first story.' })),
+  keys: [{ key: 'expk_test', scopes: ['graphql:read', 'graphql:write'] }],
+});
+const client = createClient({ url: 'https://www.example.com', fetch: mock.fetch });
+
+test('the news page', async () => {
+  const data = await client.request<{ node: { name: string; children: { nodes: { name: string }[] } } }>(
+    '{ node(urlAlias: "news") { name children { nodes { name } } } }',
+  );
+  assert.deepEqual(data.node.children.nodes, [{ name: 'Hello' }]);
+  mock.assertRequested({ query: 'urlAlias' }, 1);
+});
+```
+
+`mock.fetch` never touches the network. For an app that calls the API itself (a server under test, a browser test),
+start it over HTTP:
+
+```ts
+import { startMockServer, exampleSite } from '@exponentialcms/mock';
+
+const server = await startMockServer({ port: 4010, site: exampleSite() });
+// EXPONENTIAL_URL=http://127.0.0.1:4010 ... then
+await server.close();
+```
+
+## Content
+
+- `mockSite(options)` builds a tree in code: `.folder()`, `.article()`, `.image()`, `.user()` and `.content(classIdentifier, fields)`,
+  each with a callback for its children, and `.tag()`. Fields take friendly values: plain text or HTML for rich text,
+  `{ fileName, width, height, alt }` for an image, a remote id for a relation. Ids are predictable (objects from 50,
+  nodes from 60; the root folder is object 1 at node 2) or given (`id`, `nodeId`, `remoteId`).
+- `exampleSite()` is a small ready-made site (news with articles, a translated page, an image) for examples.
+- `generateContent(summary, { seed, perClass, languages })` fills every class of a site's summary
+  (`contentClasses`, or `exp:graphql:schema --format=summary`) with deterministic values per datatype.
+- A site's own schema: `createMockServer({ schema: sdl, classes: summary, site: generateContent(summary) })`.
+
+## API
+
+| Export | What it does |
+|---|---|
+| `createMockServer(options)` | the mock: `fetch`, `handle(request)`, `requests`, `lastRequest`, `events()`, `faults`, `webhooks`, `reset()`, `store`, assertions |
+| `startMockServer(options)` | the same over node:http: `{ mock, url, port, close() }` |
+| `mockSite(options)`, `exampleSite()` | the fixture builder, and a ready-made site |
+| `generateContent(summary, options)` | deterministic content for every class of a summary |
+| `DEFAULT_SCHEMA` (`schema/default.graphql`) | the compact default schema: the roots, Content, Location, lists, search, the value types, folder, article, image, user |
+| `classesFromSchema(schema)`, `classesFromSummary(summary)` | the classes of a schema or a summary |
+| `MockApiError(code, message)` | an error with a kernel code, for resolvers of yours |
+| `ERROR_CODES`, `KERNEL_KINDS`, `webhookBody()` | the error codes, the event kinds, the webhook payload |
+
+Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `siteaccesses`, `keys`, `baseUrl`,
+`introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
+`persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
+`imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
+`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `heartbeatSeconds`, `subscriptionMaxDuration`.
+
+## What it mirrors
+
+- **Errors** with the kernel's `extensions.code`: `PARSE`, `VALIDATION`, `BAD_USER_INPUT`, `DEPTH_LIMIT`,
+  `COMPLEXITY_LIMIT`, `INTROSPECTION_DISABLED`, `DISABLED`, `FORBIDDEN`, `NOT_FOUND`, `INTERNAL`,
+  `PERSISTED_QUERY_NOT_FOUND`, `PERSISTED_QUERY_NOT_SUPPORTED`, `PERSISTED_QUERY_REQUIRED`, `RATE_LIMITED`, and
+  `extensions.requestId`; `data` is left out when it is null, as the kernel does.
+- **Headers**: `X-Exponential-Cache-Tags` (`ez-all`, `c`, `ct`, `s`, `l`, `pl`, `p`, `dq`, computed from what the answer
+  shows), `X-GraphQL-Schema`, `X-Request-Id`, `Cache-Control: private, no-store`, `X-RateLimit-*`.
+- **Keys**: `Authorization: Bearer expk_...` from `keys`; an unknown key, or one limited to other siteaccesses,
+  answers `401 {"error":"invalid_token"}`; a mutation needs `graphql:write`.
+- **Faults** for testing retries: `mock.faults.serverError()`, `rateLimit({ retryAfter })`, `shieldChallenge()`,
+  `networkError()`, `timeout()`, `delay(ms)`, `respond(status, body)`.
+- **Events**: every mutation writes the journal (`mock.events()`); `/api/graphql/subscribe` streams them over SSE with
+  `Last-Event-ID`; `mock.webhooks.deliver(urlOrHandler, { secret })` signs them as the kernel does.
+
+It was compared with a real site: `npm run test:contract` with `EXPONENTIAL_CONTRACT_URL` sends the same requests to
+the site and to the mock and compares the shapes of the answers, the error codes and the headers.
+
+## Security
+
+- The mock is a test tool: it signs in with the keys you give it, holds no secrets of a real site, and its preview
+  tokens and webhook signatures use secrets of the test.
+- `startMockServer` listens on 127.0.0.1 by default. Do not expose it.
+- Rich text is rendered from the stored XML with safe link addresses only (`http`, `https`, `mailto`, `tel`, a path or
+  an anchor), as a site renders it, so tests of a front end see the same markup.
+
+More in [docs/guide.md](docs/guide.md).
+
+## License
+
+GNU General Public License v2.0 or (at your option) any later version. Copyright (C) Exponential Foundation and 7x.

@@ -1,0 +1,1489 @@
+# The default schema of @exponentialcms/mock: the root types, the interface Content, the value types of the core
+# datatypes and four classes (folder, article, image, user), taken from the schema an Exponential 6.0 site exports
+# (exp:graphql:schema), with the names and argument types unchanged. Extensions (layouts, migrations, the website
+# sidebar) are left out. Pass a site's own schema to createMockServer({ schema }) to test against that one.
+
+type Query {
+  "The content at a location, by one of: the node id, the remote id of the location, the path string (/1/2/58/) or the URL alias (about/company)."
+  node(
+    id: Int
+    remoteId: String
+    path: String
+    urlAlias: String
+
+    "The translation to read (eng-GB); default: the languages of the siteaccess."
+    language: String
+  ): Content
+
+  "A content object at its main location, by its id or its remote id; with version, that version (a draft) for a user who may read it."
+  content(
+    id: Int
+    remoteId: String
+
+    "A version number (content/versionread, or a draft of your own); with id only."
+    version: Int
+
+    "The translation to read (eng-GB); default: the languages of the siteaccess."
+    language: String
+  ): Content
+
+  "The version a preview token names (createPreviewToken), until the token expires; no sign-in needed."
+  preview(
+    "The token of createPreviewToken."
+    token: String!
+  ): Content
+
+  "The content below a location (the user must be allowed to read the location)."
+  children(
+    "The node id of the parent location."
+    parentId: Int!
+
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+
+    "The translation to read (eng-GB); default: the languages of the siteaccess."
+    language: String
+  ): ContentConnection!
+
+  "Content found by the search engine of the installation (the kernel's, or Solr through ezfind), as the user may read it: by text and filters."
+  search(
+    "The words to look for (the engine's syntax)."
+    text: String
+
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content below these node ids."
+    subtree: [Int!]
+
+    "Only content of these section ids."
+    sections: [Int!]
+
+    "Only content published at or after this date (ISO 8601)."
+    publishedAfter: String
+
+    "Only content published at or before this date (ISO 8601)."
+    publishedBefore: String
+
+    "Facets to count (class, section, author, keywords, year ...), with an engine that has them."
+    facets: [String!]
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+
+    "The translation to read (eng-GB); default: the languages of the siteaccess."
+    language: String
+  ): SearchResult!
+
+  "The user the request runs as, and how it was signed in (anonymous, token, apikey, session, console)."
+  currentUser: User!
+
+  "The siteaccess that answers: its name, its languages, its root node and the hash of the schema."
+  siteaccess: SiteAccess!
+
+  "The content languages of the installation."
+  translations: [Language!]!
+
+  "The content classes of the schema with their types, fields and datatypes, for code generators; allowed where introspection is (graphql.ini Introspection)."
+  contentClasses(
+    "Only these class identifiers."
+    identifiers: [String!]
+  ): [ContentClass!]!
+
+  "A tag (eztags), by exactly one of: its id, its remote id, or its path of keywords from the top (food/pasta)."
+  tag(
+    id: Int
+    remoteId: String
+    path: String
+
+    "The translation of the keywords (eng-GB); default: the main one."
+    language: String
+  ): Tag
+
+  "Tags (eztags): those below a tag (parentId; 0, the default: the top tags), or every tag with a keyword."
+  tags(
+    parentId: Int = 0
+    keyword: String
+    limit: Int
+    offset: Int
+
+    "The translation of the keywords (eng-GB); default: the main one."
+    language: String
+  ): [Tag!]!
+}
+
+"Changes to content, with the rights of the user who sends them; recorded in the audit."
+type Mutation {
+  "Creates content below a location (content/create there), and publishes it unless publish is false."
+  createContent(
+    "The node id of the parent location."
+    parentId: Int!
+
+    "The identifier of the content class."
+    classIdentifier: String!
+
+    "The fields, by attribute identifier."
+    fields: [FieldInput!]!
+
+    "The language (eng-GB); default: the main language of the content, or the first of the site."
+    language: String
+
+    "The remote id of the new object (default: a new one)."
+    remoteId: String
+
+    "false: leave the new version a draft (publish it with publishDraft)."
+    publish: Boolean = true
+  ): ContentPayload
+
+  "Writes fields into a new version of content (content/edit), and publishes it unless publish is false."
+  updateContent(
+    "The content object id."
+    id: Int!
+
+    "The fields to change; the others keep their value."
+    fields: [FieldInput!]!
+
+    "The language (eng-GB); default: the main language of the content, or the first of the site."
+    language: String
+
+    "false: leave the new version a draft (publish it with publishDraft)."
+    publish: Boolean = true
+  ): ContentPayload
+
+  "Adds a translation: a new version in the language, copied from the main language, with these fields."
+  translateContent(
+    "The content object id."
+    id: Int!
+
+    "The new language (ger-DE)."
+    language: String!
+
+    "The translated fields; the others keep the main language's value."
+    fields: [FieldInput!]
+
+    "false: leave the new version a draft (publish it with publishDraft)."
+    publish: Boolean = true
+  ): ContentPayload
+
+  "Publishes a draft (one of the user's, or one the user may read and edit)."
+  publishDraft(
+    "The content object id."
+    id: Int!
+
+    "The version number of the draft."
+    version: Int!
+  ): ContentPayload
+
+  "Removes content (content/remove): one location (nodeId) or every location of an object (id); to the trash unless trash is false."
+  deleteContent(
+    "The content object id: every location of it."
+    id: Int
+
+    "One location."
+    nodeId: Int
+
+    "false: remove for good."
+    trash: Boolean = true
+  ): ContentPayload
+
+  "Moves a location below another (content/edit and content/remove here, content/create there)."
+  moveContent(
+    "The location to move."
+    nodeId: Int!
+
+    "The node id of the new parent."
+    newParentId: Int!
+  ): ContentPayload
+
+  "Hides a location and the content below it (content/hide)."
+  hideContent(
+    "The location."
+    nodeId: Int!
+  ): ContentPayload
+
+  "Reveals a hidden location (content/hide)."
+  revealContent(
+    "The location."
+    nodeId: Int!
+  ): ContentPayload
+
+  "Places content at one more location (content/edit of it, content/create below the parent)."
+  addLocation(
+    "The content object id."
+    id: Int!
+
+    "The node id of the new parent."
+    parentId: Int!
+  ): ContentPayload
+
+  "Puts the content of a location (with scope subtree, the default: and everything below it) into a section (section/assign)."
+  assignSection(
+    "The location."
+    nodeId: Int!
+
+    "The section id."
+    sectionId: Int!
+
+    "subtree: the location and everything below it; object: only the content of the location."
+    scope: String = "subtree"
+  ): ContentPayload
+
+  "Sets object states of content (state/assign), each as group/state by identifier (review/approved)."
+  setObjectStates(
+    "The content object id."
+    id: Int!
+
+    "The states, as group identifier / state identifier."
+    states: [String!]!
+  ): ContentPayload
+
+  "Restores content from the trash, below its original parent or below parentId (content/restore, content/create there)."
+  restoreContent(
+    "The content object id."
+    id: Int!
+
+    "The node id of the parent (default: the original one)."
+    parentId: Int
+  ): ContentPayload
+
+  "Creates an image from a file sent with the request (a multipart request, the variable of type Upload)."
+  uploadImage(
+    "The file."
+    file: Upload!
+
+    "The node id of the parent location."
+    parentId: Int!
+
+    "The name (default: the file name without its extension)."
+    name: String
+
+    "The alternative text of the image."
+    alt: String
+
+    "The class of the new content."
+    classIdentifier: String = "image"
+
+    "The field that takes the file."
+    fieldIdentifier: String = "image"
+
+    "The field that takes the name."
+    nameIdentifier: String = "name"
+
+    "The language (eng-GB); default: the main language of the content, or the first of the site."
+    language: String
+
+    "false: leave the new version a draft (publish it with publishDraft)."
+    publish: Boolean = true
+  ): ContentPayload
+
+  "Creates an image (or a file) from an https address on a host of graphql.ini UploadFromUrlHostList[] (imports)."
+  uploadFromUrl(
+    "The https address of the file."
+    url: String!
+
+    "The node id of the parent location."
+    parentId: Int!
+
+    "The name (default: the file name without its extension)."
+    name: String
+
+    "The alternative text of the image."
+    alt: String
+
+    "The class of the new content."
+    classIdentifier: String = "image"
+
+    "The field that takes the file."
+    fieldIdentifier: String = "image"
+
+    "The field that takes the name."
+    nameIdentifier: String = "name"
+
+    "The language (eng-GB); default: the main language of the content, or the first of the site."
+    language: String
+
+    "false: leave the new version a draft (publish it with publishDraft)."
+    publish: Boolean = true
+  ): ContentPayload
+
+  "A short-lived token to read a version (a draft) with the query preview(token:), also without signing in."
+  createPreviewToken(
+    "The content object id."
+    id: Int!
+
+    "The version (default: the newest draft of the user, else the published one)."
+    version: Int
+
+    "The language to read."
+    language: String
+
+    "Seconds the token is valid (graphql.ini PreviewTokenTtl, at most MaxPreviewTokenTtl)."
+    ttl: Int
+  ): PreviewToken
+}
+
+"What happens to content, as it happens, as far as the subscriber may read it: over SSE (/api/graphql/subscribe) or a WebSocket (graphql-transport-ws, Velocity)."
+type Subscription {
+  "Every event the arguments ask for."
+  contentEvents(
+    "Only these events (none: every core event; the events of packages only when named)."
+    events: [ContentEventKind!]
+
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+
+  "A version was published: new content (event publish) or a new version (event update)."
+  contentPublished(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+
+  "A new version of existing content was published."
+  contentUpdated(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+
+  "Content went to the trash (event trash) or was removed for good (event delete); content is null."
+  contentDeleted(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+
+  "A location moved to another parent."
+  contentMoved(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+
+  "A location was hidden (event hide) or revealed (event reveal)."
+  contentHidden(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Only content directly below this node."
+    parentId: Int
+
+    "Only content at or anywhere below this node."
+    subtreeId: Int
+  ): ContentEvent
+}
+
+"A content object, read in one translation, reached by one of its locations. Every content class is a type implementing it."
+interface Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+}
+
+"A location of the content tree (a node)."
+type Location {
+  "The node id."
+  id: Int!
+
+  "The remote id of the location."
+  remoteId: String
+
+  "The node id of the parent."
+  parentId: Int
+
+  "The depth in the tree (the root is 1)."
+  depth: Int!
+
+  "The node ids from the root, /1/2/58/."
+  pathString: String!
+
+  "The priority among its siblings."
+  priority: Int
+
+  "Hidden itself."
+  hidden: Boolean!
+
+  "Hidden, or below a hidden location."
+  invisible: Boolean!
+
+  "The URL alias (about/company)."
+  urlAlias: String
+
+  "The address in this siteaccess."
+  url: String
+
+  "The content at the location."
+  content: Content
+
+  "The content of the parent location."
+  parent: Content
+
+  "The content below the location."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+}
+
+"What a list is sorted by."
+enum ContentSortField {
+  PATH
+  PUBLISHED
+  MODIFIED
+  SECTION
+  DEPTH
+  CLASS_IDENTIFIER
+  CLASS_NAME
+  PRIORITY
+  NAME
+  NODE_ID
+}
+
+enum SortOrder {
+  ASC
+  DESC
+}
+
+"A list of content: the items (nodes, or edges with cursors), how many there are and where the page is."
+type ContentConnection {
+  "How many there are in all (one count query)."
+  totalCount: Int!
+
+  "The items of the page."
+  nodes: [Content!]!
+
+  "The items of the page with their cursors."
+  edges: [ContentEdge!]!
+
+  "Where the page is."
+  pageInfo: PageInfo!
+}
+
+"An item of a list with its cursor."
+type ContentEdge {
+  cursor: String!
+  node: Content!
+}
+
+"Where a page of a list is."
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+"What the search engine found: a page of it, how much in all, the engine and its facets."
+type SearchResult {
+  "How many the engine found that the user may read."
+  totalCount: Int!
+
+  "The items of the page, best match first."
+  nodes: [Content!]!
+
+  "The items of the page with their cursors."
+  edges: [ContentEdge!]!
+
+  "Where the page is."
+  pageInfo: PageInfo!
+
+  "The search engine that answered (eZSearchEngine, eZSolr)."
+  engine: String!
+
+  "The facets asked for, from an engine that has them (Solr through ezfind); empty otherwise."
+  facets: [SearchFacet!]!
+}
+
+"A facet of a search: a field and how many items have each of its values."
+type SearchFacet {
+  field: String!
+  values: [SearchFacetValue!]!
+}
+
+"A value of a facet and how many items have it."
+type SearchFacetValue {
+  value: String!
+  name: String
+  count: Int!
+}
+
+"A rich text field (XML block) in several formats."
+type RichText {
+  "Rendered HTML, as the site shows it."
+  html: String
+
+  "Plain text."
+  text: String
+
+  "The stored XML."
+  xml: String
+
+  "The start of the plain text, cut at a word."
+  excerpt(length: Int = 200): String
+}
+
+"An image field. Every size is an image alias of image.ini (original, small, large ...), made when first asked for."
+type Image {
+  "The address of the image in this alias."
+  url(
+    "An image alias of image.ini."
+    alias: String = "original"
+  ): String
+
+  width(
+    "An image alias of image.ini."
+    alias: String = "original"
+  ): Int
+  height(
+    "An image alias of image.ini."
+    alias: String = "original"
+  ): Int
+  mimeType(
+    "An image alias of image.ini."
+    alias: String = "original"
+  ): String
+
+  "The alternative text."
+  alt: String
+
+  "The image in several aliases."
+  variations(
+    "The aliases (default: graphql.ini ImageAliasList[])."
+    aliases: [String!]
+  ): [ImageVariation!]!
+}
+
+"An image in one alias."
+type ImageVariation {
+  alias: String!
+  url: String
+  width: Int
+  height: Int
+  mimeType: String
+}
+
+"A URL field."
+type Link {
+  url: String
+  text: String
+}
+
+"A file field."
+type BinaryFile {
+  fileName: String
+  mimeType: String
+  size: Int
+  url: String
+}
+
+"A price field."
+type Price {
+  price: Float
+  incVat: Float
+  exVat: Float
+  vatPercent: Float
+}
+
+"A chosen option of a selection field."
+type SelectionOption {
+  id: Int!
+  name: String
+}
+
+"An author of an authors field."
+type Author {
+  name: String
+}
+
+"A matrix field: its column names and its rows."
+type Matrix {
+  columns: [String!]!
+  rows: [[String]!]!
+}
+
+"A map location field (ezgmaplocation)."
+type GeoLocation {
+  latitude: Float
+  longitude: Float
+  address: String
+}
+
+"A star rating field (ezsrrating): the average of the votes and how many there are."
+type Rating {
+  average: Float
+  count: Int!
+}
+
+"A meta data field (xrowmetadata): what search engines and sitemaps read."
+type Metadata {
+  title: String
+  description: String
+  keywords: [String!]!
+  priority: String
+  change: String
+  sitemapUse: Boolean
+  canonicalUrl: String
+}
+
+"A tag of eztags: a keyword in a tree of keywords, with synonyms."
+type Tag {
+  id: Int!
+
+  "The keyword, in the translation asked for when it has one."
+  keyword: String!
+
+  remoteId: String
+
+  "0 for a top tag."
+  parentId: Int
+
+  "The tag this one is a synonym of (0: none)."
+  mainTagId: Int
+
+  isSynonym: Boolean!
+  depth: Int
+
+  "The tag ids from the top, /1/7/."
+  pathString: String
+
+  modified: String
+  languages: [String!]!
+
+  "The address of the tag's page (tags/view) in this siteaccess."
+  url: String
+
+  parent: Tag
+
+  "The tag this one is a synonym of."
+  mainTag: Tag
+
+  "The tags from the top down to its parent."
+  path: [Tag!]!
+
+  children(limit: Int, offset: Int): [Tag!]!
+  childrenCount: Int!
+  synonyms: [Tag!]!
+
+  "The content tagged with this tag or one of its synonyms, below the root of the siteaccess, as the user may read it (depth is ignored)."
+  content(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+}
+
+"The user a request runs as."
+type User {
+  id: Int!
+  login: String
+  name: String
+  anonymous: Boolean!
+  signedInBy: String!
+}
+
+"The siteaccess that answers."
+type SiteAccess {
+  name: String!
+  languages: [String!]!
+  rootNodeId: Int
+  schemaHash: String!
+}
+
+"A content language of the installation."
+type Language {
+  code: String!
+  name: String
+}
+
+"A content class of the schema: its type and a field per attribute (for code generators)."
+type ContentClass {
+  identifier: String!
+  typeName: String!
+  name: String!
+  description: String!
+  container: Boolean!
+  fields: [ContentClassField!]!
+}
+
+"An attribute of a content class and the field of the class type it is."
+type ContentClassField {
+  identifier: String!
+  fieldName: String!
+  name: String!
+  description: String!
+  datatype: String!
+  graphqlType: String
+  mapped: Boolean!
+  required: Boolean!
+  translatable: Boolean!
+  searchable: Boolean!
+  options: [SelectionOption!]!
+}
+
+"A field to write: its attribute identifier and its value in the string format of its datatype, or a file (upload)."
+input FieldInput {
+  "The attribute identifier (title, image)."
+  identifier: String!
+
+  "The value, as the datatype reads it from a string (the format of the CSV import); for a file field the alternative text or file name."
+  value: String
+
+  "Rich text only: TEXT (plain text, a paragraph per block) or HTML (simple HTML); RAW: the value as it is."
+  format: FieldFormat = RAW
+
+  "A file of the request, for a file field (image, file, media)."
+  upload: Upload
+}
+
+"How the value of a FieldInput is written."
+enum FieldFormat {
+  "As the datatype reads it."
+  RAW
+
+  "Plain text into rich text."
+  TEXT
+
+  "Simple HTML into rich text."
+  HTML
+}
+
+"A file sent with the request by the GraphQL multipart request specification (only as a variable)."
+scalar Upload
+
+"The answer of a mutation: what it did and the content as the user may now read it."
+type ContentPayload {
+  status: MutationStatus!
+
+  "The content object id."
+  contentId: Int
+
+  "The location changed or made (the main location of new content)."
+  nodeId: Int
+
+  "The version written."
+  version: Int
+
+  "The content now (a draft: that version); null when it is gone or held by a workflow."
+  content: Content
+}
+
+"What a mutation did."
+enum MutationStatus {
+  "The version is published."
+  PUBLISHED
+
+  "The version is a draft (publish: false)."
+  DRAFT
+
+  "A workflow holds it (an approval); it goes on when the workflow does."
+  PENDING
+
+  "A workflow cancelled it; nothing changed."
+  CANCELLED
+
+  "Done (moved, hidden, revealed, a location added, a token made)."
+  DONE
+
+  "Moved to the trash."
+  TRASHED
+
+  "Removed for good."
+  DELETED
+}
+
+"A token to read one version with preview(token:) until it expires."
+type PreviewToken {
+  token: String!
+
+  "When it expires, ISO 8601."
+  expires: String!
+
+  contentId: Int!
+  version: Int!
+  language: String!
+}
+
+"What happened to content, or an event of a package."
+enum ContentEventKind {
+  publish
+  update
+  trash
+  delete
+  move
+  hide
+  reveal
+  mutation
+  clear
+}
+
+"Something that happened to content (the event journal of the installation)."
+type ContentEvent {
+  "The id of the event (the same in a webhook)."
+  id: ID!
+
+  event: ContentEventKind!
+
+  "When it happened (ISO 8601, UTC)."
+  time: String!
+
+  "The content object id."
+  objectId: Int
+
+  "The remote id of the content object."
+  remoteId: String
+
+  "The version published."
+  version: Int
+
+  "The class of the content."
+  classIdentifier: String
+
+  "The name of the content when it happened."
+  name: String
+
+  "The language of the version published."
+  language: String
+
+  languages: [String!]!
+
+  "The locations (for a move, hide or reveal: the one it happened to)."
+  nodeIds: [Int!]!
+
+  "The main location."
+  mainNodeId: Int
+
+  parentNodeIds: [Int!]!
+
+  "A move: the parent before."
+  oldParentNodeId: Int
+
+  "A move: the parent after."
+  newParentNodeId: Int
+
+  "The event mutation: the GraphQL mutation (createContent ...), or migration for the summary of a migration."
+  mutation: String
+
+  "The id of the migration that made the change (null: not a migration)."
+  migration: String
+
+  "The summary of a migration: the content objects it changed."
+  objectIds: [Int!]!
+
+  "An event of a package: the fields its kind declares (empty for the core events)."
+  data: [ContentEventDatum!]!
+
+  "The content as it is now, as the subscriber may read it (null when it is gone or may not be read)."
+  content(
+    "The translation to read; default: the languages of the siteaccess."
+    language: String
+  ): Content
+}
+
+"A field of an event of a package: a scalar as text in value, a list in values."
+type ContentEventDatum {
+  name: String!
+
+  "An integer, a string or a boolean (true, false); null for a list."
+  value: String
+
+  "A list of integers or strings; null for a scalar."
+  values: [String!]
+}
+
+"Folder (class folder)"
+type folder implements Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+
+  "Name (ezstring)"
+  name_field: String
+
+  "Short name (ezstring)"
+  short_name: String
+
+  "Summary (ezxmltext)"
+  short_description: RichText
+
+  "Description (ezxmltext)"
+  description: RichText
+
+  "Display sub items (ezboolean)"
+  show_children: Boolean
+
+  "Tags (ezkeyword)"
+  tags: [String!]!
+
+  "Publish date (ezdatetime)"
+  publish_date: String
+
+  "Meta Data (xrowmetadata)"
+  metadata: Metadata
+}
+
+"Article (class article)"
+type article implements Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+
+  "Title (ezstring)"
+  title: String
+
+  "Short title (ezstring)"
+  short_title: String
+
+  "Author (ezauthor)"
+  author: [Author!]!
+
+  "Intro (ezxmltext)"
+  intro: RichText
+
+  "Body (ezxmltext)"
+  body: RichText
+
+  "Enable comments (ezboolean)"
+  enable_comments: Boolean
+
+  "Image (ezobjectrelation)"
+  image: Content
+
+  "Meta Data (xrowmetadata)"
+  metadata: Metadata
+}
+
+"Image (class image)"
+type image implements Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+
+  "Name (ezstring)"
+  name_field: String
+
+  "Caption (ezxmltext)"
+  caption: RichText
+
+  "Image (ezimage)"
+  image: Image
+
+  "Meta Data (xrowmetadata)"
+  metadata: Metadata
+}
+
+"User (class user)"
+type user implements Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+
+  "First name (ezstring)"
+  first_name: String
+
+  "Last name (ezstring)"
+  last_name: String
+
+  "Signature (eztext)"
+  signature: String
+
+  "Image (ezimage)"
+  image: Image
+}

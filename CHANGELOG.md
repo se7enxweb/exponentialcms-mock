@@ -1,0 +1,30 @@
+# Changelog
+
+## 1.0.0 (not released yet)
+
+- Added: `createMockServer()`: Exponential's GraphQL API in memory, real GraphQL execution (graphql-js) against the
+  schema of a site, with `fetch` for `createClient({ fetch })` (no network) and `handle(request)` for Web Requests.
+- Added: `startMockServer()`: the same over node:http on `/api/graphql` and `/api/graphql/subscribe`.
+- Added: The default schema (`schema/default.graphql`, `DEFAULT_SCHEMA`): the root queries, mutations and
+  subscriptions, the interface Content, Location, lists with cursors, search with facets, the value types of the core
+  datatypes, users, siteaccesses, languages, the class summary, preview tokens, and the classes folder, article,
+  image and user, with the names and argument types of a real site's schema. A site's own schema loads as it is.
+- Added: `mockSite()` and `exampleSite()`: a content tree written as code, with predictable ids, URL aliases, languages
+  and translations, sections, object states, hidden locations, the trash and tags.
+- Added: `generateContent()`: deterministic content for every class of a summary, with values per datatype.
+- Added: The kernel's rules: lookups by id, remote id, path and URL alias, lists by offset or cursor with depth,
+  classes and sorting, search by words and filters, languages and fallbacks, rights by section and hidden locations,
+  introspection, depth and complexity limits, and the error codes with request ids.
+- Added: Every mutation, with drafts, versions, preview tokens, uploads, the trash and restore, sections and object
+  states, the checks of anonymous requests, scopes and rights, and workflows that hold or cancel a publish.
+- Added: The headers of a real site: `X-Exponential-Cache-Tags` from what an answer shows, `X-GraphQL-Schema`,
+  `X-Request-Id`, `Cache-Control` and the rate limit headers; API keys and tokens with scopes and siteaccesses.
+- Added: Persisted queries by name and SHA-256 (GET and POST), Apollo's automatic persisted queries and
+  persisted-only mode.
+- Added: Faults for testing clients: server errors, 429 with Retry-After, the request shield's challenge, network
+  errors, timeouts and delays.
+- Added: The event journal of every mutation, subscriptions over SSE with Last-Event-ID, and webhooks signed as the
+  kernel signs them, to a URL or to a route handler.
+- Added: The request log, `reset()` and assertions (`assertRequested`, `assertNotRequested`, `assertEvents`).
+- Added: A contract test that compares the answers of a real site and of the mock (`npm run test:contract` with
+  `EXPONENTIAL_CONTRACT_URL`), and one that loads a site's own schema (`EXPONENTIAL_SITE_SDL`).
