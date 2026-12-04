@@ -1,8 +1,13 @@
 # The default schema of @exponentialcms/mock: the root types, the interface Content, the value types of the core
-# datatypes and four classes (folder, article, image, user), taken from the schema an Exponential 6.0 site exports
-# (exp:graphql:schema), with the names and argument types unchanged. The layouts of the page builder (explayouts,
-# active by default) are in; the other extensions (migrations, the website sidebar) are left out. Pass a site's own
-# schema to createMockServer({ schema }) to test against that one.
+# datatypes and five classes (folder, article, image, user, feedback_form), taken from the schema an Exponential 6.0
+# site exports (exp:graphql:schema), with the names and argument types unchanged. The layouts of the page builder
+# (explayouts, active by default) are in; the other extensions (migrations, the website sidebar) are left out. Pass a
+# site's own schema to createMockServer({ schema }) to test against that one.
+#
+# Proposed kernel pieces, not in Exponential 6.0.15 (marked "Proposed kernel piece" below): the mutation
+# submitCollection (information collection over the API, open to anonymous callers) and, in contentClasses,
+# ContentClassField.informationCollector and ContentClassField.constraints. feedback_form leaves out the field
+# recipient, as a site lists it in graphql.ini HiddenFieldList[] (an anonymous query would read the address).
 
 type Query {
   "The content at a location, by one of: the node id, the remote id of the location, the path string (/1/2/58/) or the URL alias (about/company)."
@@ -354,6 +359,27 @@ type Mutation {
     "Seconds the token is valid (graphql.ini PreviewTokenTtl, at most MaxPreviewTokenTtl)."
     ttl: Int
   ): PreviewToken
+
+  "Proposed kernel piece (not in Exponential 6.0.15): collects the information of a form (information collection) for content whose class has collector fields, also from anonymous callers. Validates every field before anything is stored; a non-empty honeypot is answered COLLECTED and nothing is stored."
+  submitCollection(
+    "The content object id of the form."
+    contentId: Int!
+
+    "The values of the collector fields."
+    fields: [CollectionFieldInput!]!
+
+    "The language of the messages."
+    language: String
+
+    "The value of the form's hidden honeypot field (empty for a person)."
+    honeypot: String
+
+    "The token of the captcha, for a class with a captcha field."
+    captchaToken: String
+
+    "8 to 128 of A-Z a-z 0-9 _ -: the same key from the same caller answers the first answer again for 24 hours."
+    idempotencyKey: String
+  ): CollectionPayload
 }
 
 "What happens to content, as it happens, as far as the subscriber may read it: over SSE (/api/graphql/subscribe) or a WebSocket (graphql-transport-ws, Velocity)."
@@ -1004,6 +1030,12 @@ type ContentClassField {
   translatable: Boolean!
   searchable: Boolean!
   options: [SelectionOption!]!
+
+  "Proposed kernel piece: the field collects information (is_information_collector)."
+  informationCollector: Boolean!
+
+  "Proposed kernel piece: the limits its value must keep."
+  constraints: FieldConstraints!
 }
 
 "A field to write: its attribute identifier and its value in the string format of its datatype, or a file (upload)."
@@ -1594,4 +1626,156 @@ type user implements Content {
 
   "Image (ezimage)"
   image: Image
+}
+
+"Proposed kernel piece: a value of a collector field for submitCollection."
+input CollectionFieldInput {
+  "The attribute identifier (sender_name, email)."
+  identifier: String!
+
+  "The value: text as typed; integer -?[0-9]+; boolean 1 or 0; selection the option ids joined by commas; date YYYY-MM-DD; time HH:MM; datetime YYYY-MM-DDTHH:MM; country the codes joined by commas."
+  value: String
+}
+
+"Proposed kernel piece: what submitCollection did."
+enum CollectionStatus {
+  "A new collection was stored."
+  COLLECTED
+
+  "The caller's collection was replaced (CollectionUserData=overwrite)."
+  UPDATED
+}
+
+"Proposed kernel piece: the answer of submitCollection. An anonymous caller never learns a collection id."
+type CollectionPayload {
+  status: CollectionStatus!
+
+  "The collection id (null for anonymous callers)."
+  collectionId: Int
+
+  "Where the site sends the visitor next (a path of the site), when the form names a page."
+  redirectUrl: String
+}
+
+"Proposed kernel piece: the limits a field's value must keep, as the class sets them."
+type FieldConstraints {
+  "The most characters (ezstring; null: none)."
+  maxLength: Int
+
+  "The smallest number allowed, inclusive (ezinteger; null: none)."
+  minValue: Float
+
+  "The largest number allowed, inclusive (ezinteger; null: none)."
+  maxValue: Float
+
+  "Several options may be chosen (ezselection, ezcountry)."
+  multiple: Boolean!
+
+  "The default value, in the format of CollectionFieldInput."
+  defaultValue: String
+}
+
+"Feedback form (class feedback_form)"
+type feedback_form implements Content {
+  "The content object id."
+  id: Int!
+
+  "The remote id of the content object."
+  remoteId: String!
+
+  "The name, in the translation read."
+  name: String!
+
+  "The identifier of the content class."
+  classIdentifier: String!
+
+  "The name of the content class."
+  className: String!
+
+  "When it was first published, ISO 8601."
+  published: String
+
+  "When it was last modified, ISO 8601."
+  modified: String
+
+  "The translation the fields are read in (eng-GB)."
+  language: String!
+
+  "Its translations."
+  languages: [String!]!
+
+  "The language it was first written in."
+  mainLanguage: String!
+
+  "The content object id of the owner."
+  ownerId: Int
+
+  "The name of the owner."
+  ownerName: String
+
+  "The id of its section."
+  sectionId: Int
+
+  "The address of the location it was reached by, in this siteaccess."
+  url: String
+
+  "The URL alias of the location it was reached by (about/company)."
+  urlAlias: String
+
+  "The location it was reached by: the node a query or a list named, else the main location."
+  location: Location
+
+  "The main location."
+  mainLocation: Location
+
+  "Every location the user may read."
+  locations: [Location!]!
+
+  "The content of the parent of the location it was reached by."
+  parent: Content
+
+  "The content below the location it was reached by."
+  children(
+    "Only content of these class identifiers."
+    classes: [String!]
+
+    "Sort by this field (default: the sorting of the parent location)."
+    sortField: ContentSortField
+
+    "ASC (the default) or DESC, with sortField."
+    sortOrder: SortOrder
+
+    "How deep below the location (1: the children)."
+    depth: Int = 1
+
+    "At most this many (graphql.ini DefaultListLimit, at most MaxListLimit)."
+    limit: Int
+
+    "Skip this many."
+    offset: Int
+
+    "Cursor pagination: at most this many (instead of limit)."
+    first: Int
+
+    "Cursor pagination: the items after this cursor (instead of offset)."
+    after: String
+  ): ContentConnection!
+
+  "Name (ezstring)"
+  name_field: String
+
+  "Description (ezxmltext)"
+  description: RichText
+
+  "Sender name (ezstring)"
+  sender_name: String
+
+  "Subject (ezstring)"
+  subject: String
+
+  "Message (eztext)"
+  message: String
+
+  "Email (ezemail)"
+  email: String
 }

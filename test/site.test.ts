@@ -11,7 +11,7 @@ test('the embedded default schema is schema/default.graphql (run scripts/embed-s
 
 test('the classes of the default schema, read from its descriptions', () => {
   const classes = classesFromSchema(buildSchema(DEFAULT_SCHEMA));
-  assert.deepEqual(classes.map((c) => [c.identifier, c.typeName, c.id, c.container]), [['folder', 'folder', 1, true], ['article', 'article', 2, true], ['image', 'image', 5, false], ['user', 'user', 4, false]]);
+  assert.deepEqual(classes.map((c) => [c.identifier, c.typeName, c.id, c.container]), [['folder', 'folder', 1, true], ['article', 'article', 2, true], ['image', 'image', 5, false], ['user', 'user', 4, false], ['feedback_form', 'feedback_form', 101, false]]);
   const folder = classes[0];
   assert.deepEqual(folder?.fields.map((f) => [f.identifier, f.fieldName, f.datatype, f.graphqlType]).slice(0, 3), [['name', 'name_field', 'ezstring', 'String'], ['short_name', 'short_name', 'ezstring', 'String'], ['short_description', 'short_description', 'ezxmltext', 'RichText']]);
   assert.equal(folder?.fields.find((f) => f.identifier === 'tags')?.mapped, true);

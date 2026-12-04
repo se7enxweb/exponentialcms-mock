@@ -31,11 +31,14 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
  */
 export class MockApiError extends Error {
   readonly code: ErrorCode;
+  /** More of `extensions` beside the code (fieldErrors, retryAfter, reason). */
+  readonly extensions: Record<string, unknown> | undefined;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, extensions?: Record<string, unknown>) {
     super(message);
     this.name = 'MockApiError';
     this.code = code;
+    this.extensions = extensions;
   }
 }
 

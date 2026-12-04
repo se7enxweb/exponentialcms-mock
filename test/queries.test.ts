@@ -243,7 +243,7 @@ test('contentClasses: INTROSPECTION_DISABLED for anonymous requests, the classes
   assert.equal(image?.graphqlType, 'Content');
   assert.equal(image?.datatype, 'ezobjectrelation');
   const open = await clientOf(demoMock({ introspection: 'enabled' })).request<{ contentClasses: unknown[] }>('{ contentClasses { identifier } }');
-  assert.equal(open.contentClasses.length, 4);
+  assert.equal(open.contentClasses.length, 5);
 });
 
 test('introspection, depth and complexity are checked before the query runs', async () => {

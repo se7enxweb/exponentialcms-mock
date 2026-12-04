@@ -2,6 +2,23 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: information collection over the API, a proposed kernel piece (not in Exponential 6.0.15; the design is in
+  @exponentialcms/forms, docs/design.md): the mutation `submitCollection(contentId, fields, language, honeypot,
+  captchaToken, idempotencyKey)`, open to anonymous callers without `anonymousMutations` when it is the only root
+  field; every collector validated by its datatype's rule before anything is stored (`BAD_USER_INPUT` with
+  `extensions.fieldErrors` of field and code, never a value); `NOT_FOUND` for content the caller may not read;
+  limits per caller and per object (`RATE_LIMITED` with `extensions.retryAfter`); the honeypot answered
+  `COLLECTED` with nothing stored; captcha; `multiple`, `unique` and `overwrite`; an anonymous caller never
+  learns a collection id. Options `collections` of `createMockServer`, `mock.collections()` to read what was
+  stored, `validateCollectedValue()` and `ANONYMOUS_MUTATION_FIELDS`. The limits count a caller by its socket address;
+  `X-Forwarded-For` only from `collections.trustedProxies` or a key with the scope `collect:proxy`
+  (`mock.handle(request, { address })`, `startMockServer` passes the socket's). Range messages, posted numbers with
+  spaces, years 1 to 99 and the 65535-character cap as the kernel and the proposed piece have them.
+- Added: `ContentClassField.informationCollector` and `ContentClassField.constraints` (`maxLength`, `minValue`,
+  `maxValue`, `multiple`, `defaultValue`) in `contentClasses`, read from a summary too (proposed kernel pieces).
+- Added: the stock class `feedback_form` in the default schema (without `recipient`, which a site hides with
+  `HiddenFieldList[]`), its collectors known without a summary.
+- Updated: `MockApiError` takes more `extensions` beside the code.
 - Added: `RichText.links` (the type `RichTextLink` of Exponential 6.0.15) in the default schema and the resolvers:
   every link of the stored XML with `urlId`, `url`, `nodeId`, `objectId`, the remote ids, `href` and `anchor`,
   resolved as the kernel resolves it with the user's rights, the purge tags of the linked locations in the answer

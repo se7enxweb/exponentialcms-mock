@@ -18,8 +18,10 @@ export type { ChildrenCallback, ContentInput, MockSiteOptions } from './site.js'
 export { generateContent } from './generate.js';
 export type { GenerateOptions } from './generate.js';
 export { classesFromSchema, classesFromSummary } from './classes.js';
-export type { ClassFieldInfo, ClassInfo } from './classes.js';
+export type { ClassFieldInfo, ClassInfo, FieldConstraints } from './classes.js';
 export { DEFAULT_SCHEMA } from './default-schema.js';
+export { ANONYMOUS_MUTATION_FIELDS, validateCollectedValue } from './collections.js';
+export type { MockCollection, MockCollectionOptions, MockCollectionUserData, MockFieldError } from './collections.js';
 export { ERROR_CODES, MockApiError } from './errors.js';
 export type { ErrorCode, ErrorEntry } from './errors.js';
 export { KERNEL_KINDS, webhookBody } from './journal.js';

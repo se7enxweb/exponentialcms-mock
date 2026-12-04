@@ -184,6 +184,41 @@ All of them: `createContent`, `updateContent`, `translateContent`, `publishDraft
   signing in, until it expires (`now` lets a test move the clock).
 - Workflows: `workflow: ({ mutation, contentId }) => 'PENDING' | 'CANCELLED' | undefined` holds or cancels a publish.
 
+## Information collection (a proposed kernel piece)
+
+Exponential 6.0.15 collects form data (feedback and contact forms) only through its web form. The mock carries the
+API piece proposed in @exponentialcms/forms (docs/design.md), so form code can be tested end to end before a kernel
+has it: the mutation `submitCollection` and, in `contentClasses`, `informationCollector` and `constraints` of each
+field. The default schema has the stock class `feedback_form` (collectors `sender_name`, `subject`, `message`,
+`email`).
+
+```ts
+const mock = createMockServer({
+  site: mockSite().content('feedback_form', { name: 'Contact' }),
+  collections: { perCaller: 5, windowSeconds: 600, captchaClasses: [], redirects: { feedback_form: '/thanks' } },
+});
+await createClient({ url: 'https://www.example.com', fetch: mock.fetch }).request(
+  `mutation SubmitCollection($fields: [CollectionFieldInput!]!) { submitCollection(contentId: 50, fields: $fields) { status } }`,
+  { fields: [{ identifier: 'sender_name', value: 'Ada' }, { identifier: 'subject', value: 'Hi' }, { identifier: 'message', value: 'Hello' }, { identifier: 'email', value: 'ada@example.com' }] },
+);
+mock.collections(50); // [{ values: { sender_name: 'Ada', ... }, creator: 'ip:local', ... }]
+```
+
+- An anonymous caller may send it without `anonymousMutations` when it is the only root field (`__typename` may come
+  along); a public read key never may.
+- Limits count an anonymous caller by its socket address (`local` for `mock.fetch`; `startMockServer` passes the
+  real one, as does `mock.handle(request, { address })`). `X-Forwarded-For` counts only when the socket is in
+  `collections.trustedProxies` (`['local']` to test addresses through `mock.fetch`) or the request's key has the
+  scope `collect:proxy` (the proposed piece `trustedProxy`, for server-side form handlers); any other is ignored.
+- Errors: `NOT_FOUND` (missing, hidden or unreadable content), `BAD_USER_INPUT` with `extensions.fieldErrors`
+  (`[{ field, code, message }]`: `REQUIRED`, `TOO_LONG`, `INVALID_EMAIL`, `NOT_INTEGER`, `OUT_OF_RANGE`,
+  `UNKNOWN_OPTION`, `INVALID_DATE`, `INVALID_VALUE`, `UNKNOWN_FIELD`, `NOT_COLLECTOR`, `CAPTCHA`) or
+  `extensions.reason` (`not_a_form`, `already_collected`, `idempotency_key`), `FORBIDDEN` with reason
+  `anonymous`, `RATE_LIMITED` with `retryAfter`.
+- A non-empty `honeypot` is answered `COLLECTED` and nothing is stored. The default captcha check accepts the token
+  `test-captcha-pass`; pass `collections.verifyCaptcha` for your own.
+- To test code against a kernel without the piece, pass a schema without the mutation: the answer is `VALIDATION`.
+
 ## Faults: testing retries and error handling
 
 ```ts

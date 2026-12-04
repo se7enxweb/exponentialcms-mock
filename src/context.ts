@@ -57,6 +57,8 @@ export interface MockContext {
   requestId: string;
   now: Date;
   introspection: boolean;
+  /** The caller's address (X-Forwarded-For, else local): what limits of anonymous callers count by. */
+  address: string;
   /** Appends an event to the journal (mutations). */
   emit(event: Omit<MockEvent, 'id' | 'seq' | 'time'> & { time?: string }): void;
 }

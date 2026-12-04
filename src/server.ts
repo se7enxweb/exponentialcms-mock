@@ -24,6 +24,7 @@ import {
   type OperationDefinitionNode,
 } from 'graphql';
 import { classesFromSummary, mergeClasses, type ClassInfo } from './classes.js';
+import { ANONYMOUS_MUTATION_FIELDS, collectionResolvers, collectionsOf, type MockCollection, type MockCollectionOptions } from './collections.js';
 import { TagCollector, canRead, readsSection, type MockContext, type ResolvedSiteaccess, type ResolverSettings } from './context.js';
 import { DEFAULT_SCHEMA } from './default-schema.js';
 import { MockApiError, type ErrorEntry } from './errors.js';
@@ -116,6 +117,8 @@ export interface MockServerOptions {
   workflow?: ResolverSettings['workflow'];
   /** Resolvers of yours, by type and field (root fields of extensions, overrides). */
   resolvers?: MockResolvers;
+  /** Information collection (the proposed kernel piece submitCollection): anonymous data, user data, limits, captcha. */
+  collections?: MockCollectionOptions;
   /** Seconds between SSE heartbeats (SubscriptionHeartbeat, default 15; 0: none). */
   heartbeatSeconds?: number;
   /** Seconds a stream stays open (SubscriptionMaxDuration, default 280; 0: until closed). */
@@ -230,6 +233,21 @@ const DEFAULT_ALIASES: Record<string, number> = {
 
 const JSON_TYPE = 'application/json; charset=UTF-8';
 
+/**
+ * Whether every root field of a mutation is open to anonymous callers (anonymousMutationFields() of a schema
+ * extension, as the kernel reads it): __typename may come along; a fragment at the root is never open.
+ */
+function openToAnonymous(operation: OperationDefinitionNode): boolean {
+  let open = false;
+  for (const selection of operation.selectionSet.selections) {
+    if (selection.kind !== Kind.FIELD) return false;
+    if (selection.name.value === '__typename') continue;
+    if (!ANONYMOUS_MUTATION_FIELDS.has(selection.name.value)) return false;
+    open = true;
+  }
+  return open;
+}
+
 function lowerHeaders(headers: Headers): Record<string, string> {
   const out: Record<string, string> = {};
   headers.forEach((value, key) => {
@@ -308,7 +326,9 @@ export class MockServer {
         throw new GraphQLError('Upload takes only a file of a multipart request, as a variable.');
       };
     }
-    attachResolvers(this.schema, this.classes, options.resolvers);
+    const collecting = this.schema.getMutationType()?.getFields()['submitCollection'] !== undefined;
+    const custom = options.resolvers ?? {};
+    attachResolvers(this.schema, this.classes, collecting ? { ...custom, Mutation: { ...collectionResolvers(options.collections), ...custom['Mutation'] } } : custom);
     const site = options.site instanceof SiteBuilder ? options.site.build() : (options.site ?? mockSite().build());
     this.initial = clone(site);
     this.store = new MockStore(clone(site), this.classes);
@@ -343,8 +363,27 @@ export class MockServer {
     return this.handle(request);
   };
 
-  /** Answers a Web Request (for frameworks that route requests themselves). */
-  async handle(request: Request): Promise<Response> {
+  /** The socket address of each request being answered (handle()'s info, else local). */
+  private readonly socketAddresses = new WeakMap<Request, string>();
+
+  /**
+   * Who a request comes from, for the limits of information collection: the socket address, or the first address of
+   * X-Forwarded-For when the socket is a trusted proxy (collections.trustedProxies) or the request's key has the scope
+   * collect:proxy (the proposed piece trustedProxy). An untrusted X-Forwarded-For is ignored.
+   */
+  private callerAddress(request: Request, identity: Identity): string {
+    const socket = this.socketAddresses.get(request) ?? 'local';
+    const trusted = (this.options.collections?.trustedProxies ?? []).includes(socket) || (identity.key?.scopes ?? []).includes('collect:proxy');
+    const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    return trusted && forwarded ? forwarded : socket;
+  }
+
+  /**
+   * Answers a Web Request (for frameworks that route requests themselves). `info.address` is the socket address of
+   * the caller (startMockServer passes it; default local).
+   */
+  async handle(request: Request, info: { address?: string } = {}): Promise<Response> {
+    if (info.address) this.socketAddresses.set(request, info.address);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
     const endpoint = path.endsWith('/api/graphql/subscribe') ? 'subscribe' : path.endsWith('/api/graphql') ? 'graphql' : undefined;
@@ -593,7 +632,7 @@ export class MockServer {
     return { limited: entry.count > limit, reset, headers };
   }
 
-  private context(siteaccess: ResolvedSiteaccess, identity: Identity, requestId: string): MockContext {
+  private context(siteaccess: ResolvedSiteaccess, identity: Identity, requestId: string, address = 'local'): MockContext {
     const mode = this.options.introspection ?? 'signed-in';
     return {
       store: this.store,
@@ -606,6 +645,7 @@ export class MockServer {
       requestId,
       now: this.now(),
       introspection: mode === 'enabled' || (mode === 'signed-in' && !identity.user.anonymous),
+      address,
       emit: (event) => {
         this.journal.append(event);
       },
@@ -705,9 +745,9 @@ export class MockServer {
     if (operation.operation === 'subscription') {
       return refuse('BAD_USER_INPUT', 'Send a subscription to /api/graphql/subscribe.', tags);
     }
-    const ctx = this.context(siteaccess, identity, requestId);
+    const ctx = this.context(siteaccess, identity, requestId, this.callerAddress(request, identity));
     if (operation.operation === 'mutation') {
-      const refusal = this.mutationRefusal(request.method, siteaccess, identity);
+      const refusal = this.mutationRefusal(request.method, siteaccess, identity, openToAnonymous(operation));
       if (refusal) return refuse(refusal.code, refusal.message);
     }
     const result = (await execute({ schema: this.schema, document, variableValues: params.variables ?? {}, operationName: params.operationName ?? null, contextValue: ctx, rootValue: {} })) as ExecutionResult;
@@ -758,10 +798,10 @@ export class MockServer {
     return { operation };
   }
 
-  private mutationRefusal(method: string, siteaccess: ResolvedSiteaccess, identity: Identity): { code: string; message: string } | undefined {
+  private mutationRefusal(method: string, siteaccess: ResolvedSiteaccess, identity: Identity, open = false): { code: string; message: string } | undefined {
     if (!siteaccess.mutations || !this.schema.getMutationType()) return { code: 'DISABLED', message: 'Mutations are switched off in this siteaccess.' };
     if (method !== 'POST') return { code: 'FORBIDDEN', message: 'A mutation is sent with POST.' };
-    if (identity.user.anonymous && !this.options.anonymousMutations) return { code: 'FORBIDDEN', message: 'Anonymous requests may not send mutations.' };
+    if (identity.user.anonymous && !open && !this.options.anonymousMutations) return { code: 'FORBIDDEN', message: 'Anonymous requests may not send mutations.' };
     if (identity.key && (!(identity.key.scopes ?? ['graphql:read']).includes('graphql:write') || identity.key.public)) {
       return { code: 'FORBIDDEN', message: 'The API key needs the scope graphql:write for mutations.' };
     }
@@ -786,7 +826,8 @@ export class MockServer {
         resolved = 'INTERNAL';
       }
     }
-    const out: ErrorEntry = { message, extensions: { code: resolved } };
+    const extra = original instanceof MockApiError && original.code === resolved ? original.extensions : undefined;
+    const out: ErrorEntry = { message, extensions: { ...extra, code: resolved } };
     if (error.locations && error.locations.length > 0) out.locations = error.locations.map((l) => ({ line: l.line, column: l.column }));
     if (error.path && error.path.length > 0) out.path = [...error.path];
     return { message: out.message, ...(out.locations ? { locations: out.locations } : {}), ...(out.path ? { path: out.path } : {}), extensions: out.extensions };
@@ -817,10 +858,10 @@ export class MockServer {
     if (operation.operation !== 'subscription') {
       // a query or mutation sent here is answered as one next and a complete
       if (operation.operation === 'mutation') {
-        const refusal = this.mutationRefusal('POST', siteaccess, identity);
+        const refusal = this.mutationRefusal('POST', siteaccess, identity, openToAnonymous(operation));
         if (refusal) return fail(403, refusal.code, refusal.message);
       }
-      const ctx = this.context(siteaccess, identity, randomHex(8));
+      const ctx = this.context(siteaccess, identity, randomHex(8), this.callerAddress(request, identity));
       const result = (await execute({ schema: this.schema, document, variableValues: params.variables ?? {}, operationName: params.operationName ?? null, contextValue: ctx, rootValue: {} })) as ExecutionResult;
       const payload: Record<string, unknown> = {};
       if (result.errors?.length) payload['errors'] = result.errors.map((e) => this.entry(e, undefined));
@@ -1108,6 +1149,15 @@ export class MockServer {
     /** How many faulted answers are still waiting. */
     pending: (): number => this.faultQueue.reduce((n, p) => n + (Number.isFinite(p.left) ? p.left : 1), 0),
   };
+
+  /**
+   * The collections submitCollection stored (the proposed kernel piece), oldest first, as copies:
+   *
+   *   assert.equal(mock.collections()[0]?.values['email'], 'ada@example.com');
+   */
+  collections(contentId?: number): MockCollection[] {
+    return collectionsOf(this.store).filter((c) => contentId === undefined || c.contentId === contentId);
+  }
 
   // events and webhooks
 

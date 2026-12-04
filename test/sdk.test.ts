@@ -131,7 +131,7 @@ test('codegen: fetchDescription reads contentClasses from the mock, generate wri
   const mock = demoMock();
   await assert.rejects(fetchDescription({ url: BASE, fetch: mock.fetch }), /INTROSPECTION_DISABLED/);
   const description = await fetchDescription({ url: BASE, apiKey: READ_KEY, fetch: mock.fetch });
-  assert.deepEqual(description.classes.map((c) => c.identifier), ['folder', 'article', 'image', 'user']);
+  assert.deepEqual(description.classes.map((c) => c.identifier), ['folder', 'article', 'image', 'user', 'feedback_form']);
   assert.equal(description.schemaHash, mock.schemaHash);
   const source = generate(description);
   assert.match(source, /export interface Article extends Exp\.ContentBase|export interface article extends Exp\.ContentBase/);

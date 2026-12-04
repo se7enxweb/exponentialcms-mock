@@ -98,7 +98,7 @@ export async function startMockServer(options: StartMockServerOptions = {}): Pro
         return;
       }
       mock
-        .handle(request)
+        .handle(request, { ...(req.socket.remoteAddress ? { address: req.socket.remoteAddress } : {}) })
         .then(async (response) => {
           const out: Record<string, string> = {};
           response.headers.forEach((value, name) => {

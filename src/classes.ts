@@ -22,6 +22,28 @@ export interface ClassFieldInfo {
   translatable: boolean;
   searchable: boolean;
   options: { id: number; name: string | null }[];
+  /** Proposed kernel piece: the attribute collects information (is_information_collector). */
+  informationCollector: boolean;
+  /** Proposed kernel piece: the limits its value must keep, as the class sets them. */
+  constraints: FieldConstraints;
+}
+
+/** Proposed kernel piece: the limits of a field's value (ContentClassField.constraints). */
+export interface FieldConstraints {
+  /** The most characters (ezstring), or null. */
+  maxLength: number | null;
+  /** The smallest and largest number allowed, inclusive (ezinteger), or null. */
+  minValue: number | null;
+  maxValue: number | null;
+  /** Several options may be chosen (ezselection, ezcountry). */
+  multiple: boolean;
+  /** The default value in the format of CollectionFieldInput, or null. */
+  defaultValue: string | null;
+}
+
+/** No limits. */
+export function noConstraints(): FieldConstraints {
+  return { maxLength: null, minValue: null, maxValue: null, multiple: false, defaultValue: null };
 }
 
 export interface ClassInfo {
@@ -40,7 +62,13 @@ export interface ClassInfo {
 const KNOWN_CLASS_IDS: Record<string, number> = { folder: 1, article: 2, user_group: 3, user: 4, image: 5, link: 6, file: 12, comment: 13 };
 
 /** Attributes a new object of the default classes needs. */
-const KNOWN_REQUIRED = new Set(['folder/name', 'article/title', 'image/name', 'user/first_name', 'user/last_name']);
+const KNOWN_REQUIRED = new Set([
+  'folder/name', 'article/title', 'image/name', 'user/first_name', 'user/last_name',
+  'feedback_form/name', 'feedback_form/sender_name', 'feedback_form/subject', 'feedback_form/message', 'feedback_form/email',
+]);
+
+/** The collector attributes of the stock classes (feedback_form of a fresh installation). */
+const KNOWN_COLLECTORS = new Set(['feedback_form/sender_name', 'feedback_form/subject', 'feedback_form/message', 'feedback_form/email']);
 
 const CONTAINER_NAMES = /(^|_)(folder|frontpage|landing_page|category|container|blog|forum|forums|gallery|topic|calendar|root|system|list|manual|section|article)($|_)/;
 
@@ -96,6 +124,8 @@ export function classesFromSchema(schema: GraphQLSchema): ClassInfo[] {
         translatable: true,
         searchable: true,
         options: [],
+        informationCollector: KNOWN_COLLECTORS.has(`${identifier}/${attribute}`),
+        constraints: noConstraints(),
       });
     }
     out.push({
@@ -128,6 +158,22 @@ function text(value: unknown, fallback = ''): string {
 
 function flag(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function constraintsOf(value: unknown): FieldConstraints {
+  if (!isRecord(value)) return noConstraints();
+  const maxLength = numberOrNull(value['maxLength']);
+  return {
+    maxLength: maxLength !== null && maxLength > 0 ? Math.floor(maxLength) : null,
+    minValue: numberOrNull(value['minValue']),
+    maxValue: numberOrNull(value['maxValue']),
+    multiple: flag(value['multiple'], false),
+    defaultValue: typeof value['defaultValue'] === 'string' ? value['defaultValue'] : null,
+  };
 }
 
 /**
@@ -174,6 +220,8 @@ export function classesFromSummary(input: unknown): { classes: ClassInfo[]; sche
         options: (Array.isArray(f['options']) ? f['options'] : [])
           .filter(isRecord)
           .map((o) => ({ id: typeof o['id'] === 'number' ? o['id'] : 0, name: typeof o['name'] === 'string' ? o['name'] : null })),
+        informationCollector: flag(f['informationCollector'], flag(f['information_collector'], false)),
+        constraints: constraintsOf(f['constraints']),
       };
     });
     return {

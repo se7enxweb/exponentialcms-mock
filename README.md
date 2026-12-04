@@ -74,14 +74,15 @@ await server.close();
 | `generateContent(summary, options)` | deterministic content for every class of a summary |
 | `DEFAULT_SCHEMA` (`schema/default.graphql`) | the compact default schema: the roots, Content, Location, lists, search, the value types, folder, article, image, user |
 | `classesFromSchema(schema)`, `classesFromSummary(summary)` | the classes of a schema or a summary |
-| `MockApiError(code, message)` | an error with a kernel code, for resolvers of yours |
+| `MockApiError(code, message, extensions?)` | an error with a kernel code (and more extensions), for resolvers of yours |
+| `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a proposed kernel piece): what was stored, the datatype rules |
 | `ERROR_CODES`, `KERNEL_KINDS`, `webhookBody()` | the error codes, the event kinds, the webhook payload |
 
 Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `siteaccesses`, `keys`, `baseUrl`,
 `introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
 `persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
 `imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
-`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
+`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
 `subscriptionIdleTimeout`, `maxSubscriptions` (200), `maxSubscriptionsPerUser` (5), `maxSubscriptionsPerAddress` (10),
 `maxBodyBytes` (1 MiB), `maxMultipartBytes` (32 MiB), `responseCache`, `responseCacheTtl`, and the memory bounds
 `maxRequests` (1000), `maxEvents` (10 000), `maxPersistedQueries` (1000), `maxCachedAnswers` (1000), `maxRateCounters`
