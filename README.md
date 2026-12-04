@@ -1,6 +1,6 @@
 # @exponentialcms/mock
 
-[![CI](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE)
+[![CI](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
 
 An in-memory mock of the GraphQL API of the [Exponential CMS](https://github.com/se7enxweb/exponential), for unit and
 end-to-end tests of apps and of the SDK packages. It runs real GraphQL (graphql-js) against the schema of a site, so a
@@ -10,6 +10,8 @@ tokens, the mutations, cache tags, persisted queries, API keys, rate limits, sub
 webhooks. TypeScript, ESM and CommonJS, Node 20+, one runtime dependency (`graphql`).
 
 > Status: 1.0.0, not published yet. Optional peer: `@exponentialcms/client` (the mock runs without it; your tests use it as the client).
+
+> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
 
 ```sh
 npm install --save-dev @exponentialcms/mock @exponentialcms/client
