@@ -118,8 +118,34 @@ export interface MockServerOptions {
   resolvers?: MockResolvers;
   /** Seconds between SSE heartbeats (SubscriptionHeartbeat, default 15; 0: none). */
   heartbeatSeconds?: number;
-  /** Seconds a stream stays open (SubscriptionMaxDuration, default 0: until closed). */
+  /** Seconds a stream stays open (SubscriptionMaxDuration, default 280; 0: until closed). */
   subscriptionMaxDuration?: number;
+  /** Seconds a stream stays open without an event (SubscriptionIdleTimeout, default 0: never closed for that). */
+  subscriptionIdleTimeout?: number;
+  /** Open streams on the server (MaxSubscriptions, 200), per signed-in user (5) and per address (10). */
+  maxSubscriptions?: number;
+  maxSubscriptionsPerUser?: number;
+  maxSubscriptionsPerAddress?: number;
+  /** The largest body read, in bytes (default 1 MiB); a multipart body with files: maxMultipartBytes (32 MiB). */
+  maxBodyBytes?: number;
+  maxMultipartBytes?: number;
+  /** Keep answers of persisted queries (ResponseCache, default true) for responseCacheTtl seconds (86400). */
+  responseCache?: boolean;
+  responseCacheTtl?: number;
+  /** Memory bounds of a long test run: requests kept in the log (1000), events in the journal (10 000), automatic
+   * persisted queries (MaxPersistedQueries, 1000), cached answers (1000) and rate counters (10 000). */
+  maxRequests?: number;
+  maxEvents?: number;
+  maxPersistedQueries?: number;
+  maxCachedAnswers?: number;
+  maxRateCounters?: number;
+}
+
+interface CachedAnswer {
+  body: string;
+  tags: string[];
+  etag: string;
+  storedAt: number;
 }
 
 /** A request the mock received, with its answer, for assertions. */
@@ -258,8 +284,9 @@ export class MockServer {
   private readonly persisted = new Map<string, string>();
   private readonly apq = new Map<string, string>();
   private readonly rate = new Map<string, { count: number; resetAt: number }>();
+  private readonly responseCache = new Map<string, CachedAnswer>();
   private faultQueue: PendingFault[] = [];
-  private readonly streams = new Set<Stream>();
+  private readonly streams = new Set<Stream & { user: string | undefined; address: string }>();
   private readonly delivered = new Map<unknown, number>();
   private readonly now: () => Date;
 
@@ -303,7 +330,9 @@ export class MockServer {
       tagsRead: options.tagsRead ?? true,
       workflow: options.workflow,
     };
-    this.journal = new Journal(this.now);
+    this.journal = new Journal(this.now, options.maxEvents ?? 10_000);
+    // a change of content expires the response cache, as eZContentCacheManager's time stamp does on a real site
+    this.journal.listen(() => this.responseCache.clear());
     this.keys = [...(options.keys ?? [])];
     for (const [name, query] of Object.entries(options.persistedQueries ?? {})) this.persist(query, name);
   }
@@ -338,6 +367,8 @@ export class MockServer {
       siteaccess: undefined,
     };
     this.requests.push(record);
+    const maxRequests = this.options.maxRequests ?? 1000;
+    if (this.requests.length > maxRequests) this.requests.splice(0, this.requests.length - maxRequests);
     const fault = this.takeFault(request, endpoint ?? 'any');
     if (fault) {
       record.fault = fault.kind;
@@ -354,30 +385,36 @@ export class MockServer {
     if (!endpoint) {
       return this.finish(record, this.json(404, { error: 'not_found' }));
     }
-    let params: GraphQLParams;
-    try {
-      params = await this.readParams(request, url, record);
-    } catch (error) {
-      const message = error instanceof MockApiError ? error.message : 'The request cannot be read.';
-      return this.finish(record, this.json(400, { errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }] }));
-    }
-    record.query = params.query;
-    record.variables = params.variables;
-    // the operation's name from the document when the request does not name it (for findRequests)
-    record.operationName = params.operationName ?? /(?:^|[\s}])(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)/.exec(params.query?.replace(/#[^\n\r]*/g, ' ') ?? '')?.[1];
-    record.persistedId = params.id ?? (isRecord(params.extensions?.['persistedQuery']) ? String(params.extensions['persistedQuery']['sha256Hash'] ?? '') : undefined);
     const siteaccess = this.siteaccessOf(request);
     record.siteaccess = siteaccess.name;
-    const identity = this.identify(request, siteaccess);
-    if (identity instanceof Response) return this.finish(record, identity);
+    // the credentials first: a refused request counts against the rate limit of its address, and every answer,
+    // a refusal too, carries the rate limit headers
+    const identity = this.keyInAddress(url) ?? this.identify(request, url, siteaccess);
+    const counted = identity instanceof Response ? { user: this.anonymousUser(), signedInBy: 'anonymous' as const, key: undefined } : identity;
+    const rate = this.countRate(request, counted);
+    if (identity instanceof Response) return this.finish(record, withHeaders(identity, rate.headers));
     record.user = { id: identity.user.id, signedInBy: identity.signedInBy };
-    const rate = this.countRate(request, identity);
     if (rate.limited) {
       return this.finish(
         record,
         this.json(429, { errors: [{ message: `Too many requests; try again in ${rate.reset} seconds.`, extensions: { code: 'RATE_LIMITED' } }] }, { ...rate.headers, 'Retry-After': String(rate.reset) }),
       );
     }
+    let params: GraphQLParams;
+    try {
+      params = await this.readParams(request, url, record);
+    } catch (error) {
+      if (error instanceof BodyTooLarge) {
+        return this.finish(record, this.json(413, { errors: [{ message: error.message, extensions: { code: 'BAD_USER_INPUT' } }] }, rate.headers));
+      }
+      const message = error instanceof MockApiError ? error.message : 'The request cannot be read.';
+      return this.finish(record, this.json(400, { errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }] }, rate.headers));
+    }
+    record.query = params.query;
+    record.variables = params.variables;
+    // the operation's name from the document when the request does not name it (for findRequests)
+    record.operationName = params.operationName ?? /(?:^|[\s}])(?:query|mutation|subscription)\s+([_A-Za-z][_0-9A-Za-z]*)/.exec(params.query?.replace(/#[^\n\r]*/g, ' ') ?? '')?.[1];
+    record.persistedId = params.id ?? (isRecord(params.extensions?.['persistedQuery']) ? String(params.extensions['persistedQuery']['sha256Hash'] ?? '') : undefined);
     if (!siteaccess.enabled) {
       return this.finish(record, this.json(404, { errors: [{ message: 'The GraphQL API is switched off in this siteaccess.', extensions: { code: 'DISABLED' } }] }, rate.headers));
     }
@@ -412,8 +449,12 @@ export class MockServer {
     }
     if (request.method !== 'POST') throw new MockApiError('BAD_USER_INPUT', 'The end point takes GET and POST.');
     const type = (request.headers.get('content-type') ?? '').toLowerCase();
+    const limit = this.bodyLimit(type);
+    if (Number(request.headers.get('content-length') ?? 0) > limit) throw new BodyTooLarge(limit);
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.length > limit) throw new BodyTooLarge(limit);
     if (type.startsWith('multipart/form-data')) {
-      const form = await request.formData();
+      const form = await new Response(bytes, { headers: { 'Content-Type': request.headers.get('content-type') ?? '' } }).formData();
       const operations = form.get('operations');
       record.body = typeof operations === 'string' ? operations : '';
       let parsed: unknown;
@@ -432,7 +473,7 @@ export class MockServer {
       }
       return this.paramsOf(parsed);
     }
-    const text = await request.text();
+    const text = new TextDecoder().decode(bytes);
     record.body = text;
     if (type.startsWith('application/graphql')) {
       return { query: text, variables: undefined, operationName: undefined, id: undefined, extensions: undefined };
@@ -482,10 +523,30 @@ export class MockServer {
     return this.store.data.users.find((u) => u.anonymous) ?? { id: 10, login: null, name: 'Anonymous User', anonymous: true, canWrite: false };
   }
 
-  private identify(request: Request, siteaccess: ResolvedSiteaccess): Identity | Response {
+  /** The largest body the mock reads for a content type: maxBodyBytes, or maxMultipartBytes for a multipart body. */
+  bodyLimit(contentType: string): number {
+    return contentType.toLowerCase().startsWith('multipart/form-data') ? (this.options.maxMultipartBytes ?? 33_554_432) : (this.options.maxBodyBytes ?? 1_048_576);
+  }
+
+  /** An API key in the address is refused (it ends up in access logs); send it in the Authorization header. */
+  private keyInAddress(url: URL): Response | undefined {
+    for (const [, value] of url.searchParams) {
+      if (value.startsWith('expk_')) {
+        return new Response('{"error":"invalid_request","error_description":"Send the API key in the Authorization header, not in the address."}', {
+          status: 401,
+          headers: { 'Content-Type': JSON_TYPE, 'WWW-Authenticate': "OAuth realm='Exponential REST', error='invalid_request'" },
+        });
+      }
+    }
+    return undefined;
+  }
+
+  private identify(request: Request, url: URL, siteaccess: ResolvedSiteaccess): Identity | Response {
     const header = request.headers.get('authorization');
-    if (!header) return { user: this.anonymousUser(), signedInBy: 'anonymous', key: undefined };
-    const token = /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim();
+    // the REST layer's token parameter (an OAuth token, for an EventSource that cannot send headers)
+    const parameter = url.searchParams.get('token');
+    if (!header && !parameter) return { user: this.anonymousUser(), signedInBy: 'anonymous', key: undefined };
+    const token = header ? /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim() : (parameter ?? undefined);
     const key = token ? this.keys.find((k) => k.key === token) : undefined;
     const refused = new Response('{"error":"invalid_token"}', {
       status: 401,
@@ -514,7 +575,17 @@ export class MockServer {
     let entry = this.rate.get(who);
     if (!entry || entry.resetAt <= now) {
       entry = { count: 0, resetAt: now + window };
+      this.rate.delete(who);
       this.rate.set(who, entry);
+      const max = this.options.maxRateCounters ?? 10_000;
+      if (this.rate.size > max) {
+        for (const [key, counter] of this.rate) if (counter.resetAt <= now) this.rate.delete(key);
+        // still too many: the oldest windows go first
+        for (const key of this.rate.keys()) {
+          if (this.rate.size <= max) break;
+          this.rate.delete(key);
+        }
+      }
     }
     entry.count++;
     const reset = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
@@ -546,14 +617,26 @@ export class MockServer {
   private async graphql(request: Request, params: GraphQLParams, siteaccess: ResolvedSiteaccess, identity: Identity, rateHeaders: Record<string, string>): Promise<Response> {
     const requestId = randomHex(8);
     const headers: Record<string, string> = { 'X-GraphQL-Schema': this.schemaHash, 'X-Request-Id': requestId, 'Cache-Control': 'private, no-store', ...rateHeaders };
-    const answer = (errors: ErrorEntry[], data?: unknown, tags?: string[]): Response => {
-      if (tags && this.options.cacheTags !== false) headers['X-Exponential-Cache-Tags'] = (tags.length > 500 ? ['ez-all'] : tags).join(' ');
+    const ifNoneMatch = (request.headers.get('if-none-match') ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '');
+    const tagHeader = (tags: string[]): Record<string, string> =>
+      this.options.cacheTags === false ? {} : { 'X-Exponential-Cache-Tags': (tags.length > 500 ? ['ez-all'] : tags).join(' ') };
+    // every answer has an ETag; a matching If-None-Match gets 304 without a body
+    const send = (text: string, extra: Record<string, string>, etag: string): Response => {
+      const all = { ...headers, ...extra, ETag: etag };
+      if (ifNoneMatch.includes(etag) || ifNoneMatch.includes('*')) return new Response(null, { status: 304, headers: all });
+      return new Response(text, { status: 200, headers: { 'Content-Type': JSON_TYPE, ...all } });
+    };
+    const answer = (errors: ErrorEntry[], data?: unknown, tags?: string[], cacheState?: 'BYPASS'): Response => {
       const body: Record<string, unknown> = {};
       if (errors.length > 0) body['errors'] = errors.map((e) => ({ ...e, extensions: { ...e.extensions, requestId } }));
       if (data !== undefined && data !== null) body['data'] = data;
       body['extensions'] = { requestId, schemaHash: this.schemaHash };
-      return this.json(200, body, headers);
+      const text = JSON.stringify(body);
+      // weak: the request id makes every ad-hoc answer differ
+      return send(text, { ...(tags ? tagHeader(tags) : {}), ...(cacheState ? { 'X-GraphQL-Cache': cacheState } : {}) }, `W/"${sha256Hex(text).slice(0, 32)}"`);
     };
+    const cachedAnswer = (entry: CachedAnswer, state: 'HIT' | 'MISS'): Response =>
+      send(entry.body, { ...tagHeader(entry.tags), 'X-GraphQL-Cache': state, 'Cache-Control': identity.user.anonymous ? 'public, max-age=0, must-revalidate' : 'private, no-cache' }, entry.etag);
     const refuse = (code: string, message: string, tags?: string[]): Response => answer([{ message, extensions: { code } }], undefined, tags);
 
     // persisted queries
@@ -573,7 +656,15 @@ export class MockServer {
       if (query !== undefined) {
         if (sha256Hex(query) !== hash) return refuse('BAD_USER_INPUT', 'The SHA-256 of the query is not sha256Hash.');
         const mode = this.options.automaticPersistedQueries ?? 'signed-in';
-        if (mode === 'enabled' || (mode === 'signed-in' && !identity.user.anonymous)) this.apq.set(hash, query);
+        if ((mode === 'enabled' || (mode === 'signed-in' && !identity.user.anonymous)) && !this.apq.has(hash)) {
+          this.apq.set(hash, query);
+          // MaxPersistedQueries: the oldest stored query goes first
+          const max = this.options.maxPersistedQueries ?? 1000;
+          for (const key of this.apq.keys()) {
+            if (this.apq.size <= max) break;
+            this.apq.delete(key);
+          }
+        }
         persisted = this.persisted.has(hash) || this.apq.has(hash);
       } else {
         const stored = this.persisted.get(hash) ?? this.apq.get(hash);
@@ -589,6 +680,16 @@ export class MockServer {
     }
     const maxLength = this.options.limits?.maxQueryLength ?? 100_000;
     if (new TextEncoder().encode(query).length > maxLength) return refuse('BAD_USER_INPUT', `The query is longer than ${maxLength} bytes.`);
+
+    // the response cache keeps answers of persisted queries per rights (here: per user), siteaccess and variables
+    const cacheKey = persisted && this.options.responseCache !== false
+      ? JSON.stringify([siteaccess.name, identity.user.anonymous ? 'anonymous' : `user:${identity.user.id}`, sha256Hex(query), params.variables ?? {}, params.operationName ?? null])
+      : undefined;
+    if (cacheKey !== undefined) {
+      const hit = this.responseCache.get(cacheKey);
+      if (hit && this.now().getTime() - hit.storedAt <= (this.options.responseCacheTtl ?? 86_400) * 1000) return cachedAnswer(hit, 'HIT');
+      this.responseCache.delete(cacheKey);
+    }
 
     let document: DocumentNode;
     try {
@@ -612,7 +713,20 @@ export class MockServer {
     const result = (await execute({ schema: this.schema, document, variableValues: params.variables ?? {}, operationName: params.operationName ?? null, contextValue: ctx, rootValue: {} })) as ExecutionResult;
     const errors = (result.errors ?? []).map((e) => this.entry(e, undefined));
     if (operation.operation === 'mutation') return answer(errors, result.data);
-    return answer(errors, result.data, ['ez-all', ...ctx.tags.list()]);
+    const answerTags = ['ez-all', ...ctx.tags.list()];
+    if (cacheKey === undefined) return answer(errors, result.data, answerTags);
+    // an answer with errors is never kept, nor one that names a signed-in user
+    if (errors.length > 0 || (!identity.user.anonymous && /\bcurrentUser\b/.test(query))) return answer(errors, result.data, answerTags, 'BYPASS');
+    // the body of a kept answer is the same for every request: its request id is only in the header
+    const text = JSON.stringify({ ...(result.data ? { data: result.data } : {}), extensions: { schemaHash: this.schemaHash } });
+    const entry: CachedAnswer = { body: text, tags: answerTags, etag: `"${sha256Hex(text).slice(0, 32)}"`, storedAt: this.now().getTime() };
+    this.responseCache.set(cacheKey, entry);
+    const max = this.options.maxCachedAnswers ?? 1000;
+    for (const key of this.responseCache.keys()) {
+      if (this.responseCache.size <= max) break;
+      this.responseCache.delete(key);
+    }
+    return cachedAnswer(entry, 'MISS');
   }
 
   /** Validation, the operation, introspection, depth and complexity: the checks before a query runs. */
@@ -697,7 +811,7 @@ export class MockServer {
     const operation = checked.operation;
     const encoder = new TextEncoder();
     const heartbeat = (this.options.heartbeatSeconds ?? 15) * 1000;
-    const maxDuration = (this.options.subscriptionMaxDuration ?? 0) * 1000;
+    const maxDuration = (this.options.subscriptionMaxDuration ?? 280) * 1000;
     const headers = { 'Content-Type': 'text/event-stream; charset=UTF-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'X-GraphQL-Schema': this.schemaHash, ...rateHeaders };
 
     if (operation.operation !== 'subscription') {
@@ -740,34 +854,81 @@ export class MockServer {
       payload['data'] = result.data ?? null;
       return `event: next\nid: ${sseId(event)}\ndata: ${JSON.stringify(payload)}\n\n`;
     };
+    // MaxSubscriptions, MaxSubscriptionsPerUser (signed-in users) and MaxSubscriptionsPerAddress
+    const address = request.headers.get('x-forwarded-for') ?? 'local';
+    const user = identity.user.anonymous ? undefined : String(identity.user.id);
+    const open = [...this.streams];
+    const limits: [number, number, string][] = [
+      [open.length, this.options.maxSubscriptions ?? 200, 'MaxSubscriptions'],
+      [user === undefined ? 0 : open.filter((s) => s.user === user).length, user === undefined ? Number.POSITIVE_INFINITY : (this.options.maxSubscriptionsPerUser ?? 5), 'MaxSubscriptionsPerUser'],
+      [open.filter((s) => s.address === address).length, this.options.maxSubscriptionsPerAddress ?? 10, 'MaxSubscriptionsPerAddress'],
+    ];
+    for (const [count, max, name] of limits) {
+      if (count >= max) return fail(429, 'SUBSCRIPTION_LIMIT', `Too many open subscriptions (${name} ${max}).`);
+    }
+    const idle = (this.options.subscriptionIdleTimeout ?? 0) * 1000;
     let stop: () => void = () => undefined;
     const streams = this.streams;
     const journal = this.journal;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        let open = true;
-        let queue = Promise.resolve();
-        const timers: ReturnType<typeof setTimeout>[] = [];
-        const send = (text: string): void => {
-          if (!open) return;
+        // accepting: events are still queued; finished: the controller is closed
+        let accepting = true;
+        let finished = false;
+        let queue: Promise<void> = Promise.resolve();
+        const timers = new Set<ReturnType<typeof setTimeout>>();
+        let idleTimer: ReturnType<typeof setTimeout> | undefined;
+        const later = (fn: () => void, ms: number): ReturnType<typeof setTimeout> => {
+          const t = setTimeout(() => {
+            timers.delete(t);
+            fn();
+          }, ms);
+          (t as { unref?: () => void }).unref?.();
+          timers.add(t);
+          return t;
+        };
+        const enqueue = (text: string): void => {
+          if (finished) return;
           try {
             controller.enqueue(encoder.encode(text));
           } catch {
-            close(false);
+            finished = true;
           }
         };
+        const touch = (): void => {
+          if (idle <= 0 || !accepting) return;
+          if (idleTimer !== undefined) {
+            clearTimeout(idleTimer);
+            timers.delete(idleTimer);
+          }
+          idleTimer = later(() => close(false), idle);
+        };
+        // one event at a time, in order; an event that fails is left out and never stalls the ones after it
+        const push = (event: MockEvent): void => {
+          queue = queue
+            .then(async () => {
+              enqueue(await run(event));
+              touch();
+            })
+            .catch(() => undefined);
+        };
         const unlisten = journal.listen((event) => {
-          if (!accepts(event)) return;
-          queue = queue.then(async () => send(await run(event)));
+          if (accepting && accepts(event)) push(event);
         });
+        const shutdown = (): void => {
+          accepting = false;
+          unlisten();
+          for (const timer of timers) clearTimeout(timer);
+          timers.clear();
+          streams.delete(stream);
+        };
+        // the stream leaves the open streams at once; what is queued is sent, then it ends
         const close = (complete: boolean): void => {
-          if (!open) return;
+          if (!accepting) return;
+          shutdown();
           void queue.then(() => {
-            if (complete) send('event: complete\ndata: \n\n');
-            open = false;
-            unlisten();
-            for (const timer of timers) clearTimeout(timer);
-            streams.delete(stream);
+            if (complete) enqueue('event: complete\ndata: \n\n');
+            finished = true;
             try {
               controller.close();
             } catch {
@@ -775,38 +936,27 @@ export class MockServer {
             }
           });
         };
-        const stream: Stream = { close };
+        const stream = { close, user, address };
         streams.add(stream);
         stop = () => {
-          open = false;
-          unlisten();
-          for (const timer of timers) clearTimeout(timer);
-          streams.delete(stream);
+          shutdown();
+          finished = true;
         };
-        send(': subscribed\n\n');
+        enqueue(': subscribed\n\n');
         if (lastSeq !== undefined) {
           for (const event of journal.after(lastSeq)) {
-            if (accepts(event)) queue = queue.then(async () => send(await run(event)));
+            if (accepts(event)) push(event);
           }
         }
         if (heartbeat > 0) {
           const beat = (): void => {
-            send(': heartbeat\n\n');
-            if (open) {
-              const t = setTimeout(beat, heartbeat);
-              (t as { unref?: () => void }).unref?.();
-              timers.push(t);
-            }
+            enqueue(': heartbeat\n\n');
+            if (accepting) later(beat, heartbeat);
           };
-          const t = setTimeout(beat, heartbeat);
-          (t as { unref?: () => void }).unref?.();
-          timers.push(t);
+          later(beat, heartbeat);
         }
-        if (maxDuration > 0) {
-          const t = setTimeout(() => close(false), maxDuration);
-          (t as { unref?: () => void }).unref?.();
-          timers.push(t);
-        }
+        if (maxDuration > 0) later(() => close(false), maxDuration);
+        touch();
       },
       cancel() {
         stop();
@@ -1044,6 +1194,8 @@ export class MockServer {
     const hash = sha256Hex(query);
     this.persisted.set(hash, query);
     if (name !== undefined) this.persisted.set(name, query);
+    // storing persisted queries expires the response cache
+    this.responseCache.clear();
     return hash;
   }
 
@@ -1097,29 +1249,63 @@ export class MockServer {
    * automatic persisted queries, every subscription closed.
    */
   reset(): void {
+    this.closeSubscriptions();
     this.store = new MockStore(clone(this.initial), this.classes);
     this.journal.clear();
     this.requests.length = 0;
     this.faultQueue = [];
     this.rate.clear();
     this.apq.clear();
+    this.responseCache.clear();
     this.delivered.clear();
-    this.closeSubscriptions();
+    this.keys.length = 0;
+    this.keys.push(...(this.options.keys ?? []));
+    this.persisted.clear();
+    for (const [name, query] of Object.entries(this.options.persistedQueries ?? {})) this.persist(query, name);
   }
 }
 
-function setPath(target: Record<string, unknown>, path: string, value: unknown): void {
+/** A body larger than the mock reads (413). */
+class BodyTooLarge extends Error {
+  constructor(limit: number) {
+    super(`The request body is larger than ${limit} bytes.`);
+    this.name = 'BodyTooLarge';
+  }
+}
+
+/** A copy of an answer with more headers (the rate limit headers of a refusal). */
+function withHeaders(response: Response, extra: Record<string, string>): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+const UNSAFE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Puts a file of a multipart request at its place in the variables (`variables.file`, `variables.fields.0.upload`).
+ * Only paths into the variables, through their own properties, and never a segment that reaches a prototype.
+ */
+export function setPath(target: Record<string, unknown>, path: string, value: unknown): boolean {
   const parts = path.split('.');
+  if (parts[0] !== 'variables' || parts.length < 2 || parts.some((p) => p === '' || UNSAFE_SEGMENTS.has(p))) return false;
   let at: unknown = target;
   for (let i = 0; i < parts.length - 1; i++) {
     const part = parts[i] ?? '';
-    if (Array.isArray(at)) at = at[Number(part)];
-    else if (isRecord(at)) at = at[part];
-    else return;
+    if (Array.isArray(at) && /^\d+$/.test(part)) at = at[Number(part)];
+    else if (isRecord(at) && Object.prototype.hasOwnProperty.call(at, part)) at = at[part];
+    else return false;
   }
   const last = parts[parts.length - 1] ?? '';
-  if (Array.isArray(at)) at[Number(last)] = value;
-  else if (isRecord(at)) at[last] = value;
+  if (Array.isArray(at) && /^\d+$/.test(last) && Number(last) < at.length) {
+    at[Number(last)] = value;
+    return true;
+  }
+  if (isRecord(at) && Object.prototype.hasOwnProperty.call(at, last)) {
+    at[last] = value;
+    return true;
+  }
+  return false;
 }
 
 /**

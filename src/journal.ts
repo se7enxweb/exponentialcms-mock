@@ -3,9 +3,8 @@
  * for subscriptions (/api/graphql/subscribe, resumed by Last-Event-ID) and for signed webhooks.
  */
 
-import { signWebhook } from '@exponentialcms/client';
+import { hmacHex, randomHex } from './util.js';
 import type { MockEvent } from './types.js';
-import { randomHex } from './util.js';
 
 /** The kinds of the kernel; `clear` reaches only a webhook or a subscription that names it. */
 export const KERNEL_KINDS = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation', 'clear'] as const;
@@ -17,7 +16,10 @@ export class Journal {
   private seq = 0;
   private readonly listeners = new Set<(event: MockEvent) => void>();
 
-  constructor(private readonly now: () => Date) {}
+  constructor(
+    private readonly now: () => Date,
+    private readonly max: number = 10_000,
+  ) {}
 
   /** Appends an event; the missing fields are empty, as for an event of a package. */
   append(input: EventInput): MockEvent {
@@ -47,6 +49,8 @@ export class Journal {
       sectionId: input.sectionId ?? null,
     };
     this.list.push(event);
+    // a ring buffer: the oldest events go first (a Last-Event-ID older than them replays what is left)
+    if (this.list.length > this.max) this.list.splice(0, this.list.length - this.max);
     for (const listener of this.listeners) listener(event);
     return event;
   }
@@ -71,7 +75,7 @@ export class Journal {
 
   clear(): void {
     this.list = [];
-    this.seq = 0;
+    // the position keeps counting, so an SSE id of before a reset never names an event of after it
   }
 }
 
@@ -162,7 +166,8 @@ export async function webhookRequest(event: MockEvent, url: string, options: Del
     'X-Exponential-Event-Id': event.id,
     'X-Exponential-Delivery': delivery,
     'X-Exponential-Timestamp': timestamp,
-    'X-Exponential-Signature': await signWebhook(options.signWith ?? options.secret, timestamp, body),
+    // HMAC-SHA-256 over `<timestamp>.<body>`, as the kernel signs (the client's verifyWebhook checks it)
+    'X-Exponential-Signature': `sha256=${hmacHex(options.signWith ?? options.secret, `${timestamp}.${body}`)}`,
   };
   return { request: new Request(url, { method: 'POST', headers, body }), delivery, headers, body };
 }

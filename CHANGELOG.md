@@ -26,5 +26,13 @@
 - Added: The event journal of every mutation, subscriptions over SSE with Last-Event-ID, and webhooks signed as the
   kernel signs them, to a URL or to a route handler.
 - Added: The request log, `reset()` and assertions (`assertRequested`, `assertNotRequested`, `assertEvents`).
+- Added: The response cache of persisted queries (`X-GraphQL-Cache`, `ETag`, `304`, the documented `Cache-Control`),
+  subscription limits (`SUBSCRIPTION_LIMIT`), the stream's maximum duration and idle timeout, a body size limit (413),
+  and memory bounds for long test runs.
+- Updated: Multipart file paths reach only the request's own variables, never a prototype; the HTTP server builds
+  requests on its own address, refuses other methods (405) and bad targets (400), and brackets IPv6 hosts in `url`.
+- Updated: Rate limit headers on every answer, refusals included, which count too; an API key in the address is
+  refused; `reset()` restores keys and persisted queries and closes subscriptions at once; webhooks are signed with
+  node:crypto, so `@exponentialcms/client` is an optional peer.
 - Added: A contract test that compares the answers of a real site and of the mock (`npm run test:contract` with
   `EXPONENTIAL_CONTRACT_URL`), and one that loads a site's own schema (`EXPONENTIAL_SITE_SDL`).

@@ -7,6 +7,7 @@
  *   await server.close();
  */
 
+import type { ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { MockServer, type MockServerOptions } from './server.js';
 
@@ -38,20 +39,64 @@ export interface RunningMockServer {
 export async function startMockServer(options: StartMockServerOptions = {}): Promise<RunningMockServer> {
   const http = await import('node:http');
   const mock = options.mock ?? new MockServer(options);
+  // the address requests are built on: always this server's own, never the Host header a client sends
+  let origin = 'http://127.0.0.1';
+  const plain = (res: ServerResponse, status: number, error: string, extra: Record<string, string> = {}): void => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=UTF-8', ...extra });
+    res.end(JSON.stringify({ error }));
+  };
   const server = http.createServer((req, res) => {
+    const method = (req.method ?? 'GET').toUpperCase();
+    if (!ALLOWED_METHODS.has(method)) {
+      plain(res, 405, 'method_not_allowed', { Allow: [...ALLOWED_METHODS].join(', ') });
+      req.resume();
+      return;
+    }
+    const target = req.url ?? '/';
+    if (!target.startsWith('/') || target.startsWith('//')) {
+      plain(res, 400, 'bad_request');
+      req.resume();
+      return;
+    }
+    const limit = mock.bodyLimit(String(req.headers['content-type'] ?? ''));
     const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    let size = 0;
+    let refused = false;
+    req.on('data', (chunk: Buffer) => {
+      if (refused) return;
+      size += chunk.length;
+      if (size > limit) {
+        // too large: answer 413 and drop the connection instead of reading the rest
+        refused = true;
+        chunks.length = 0;
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=UTF-8', Connection: 'close' });
+        res.end(JSON.stringify({ errors: [{ message: `The request body is larger than ${limit} bytes.`, extensions: { code: 'BAD_USER_INPUT' } }] }), () => req.destroy());
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('error', () => res.destroy());
     req.on('end', () => {
+      if (refused) return;
       const controller = new AbortController();
       res.on('close', () => controller.abort());
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(req.headers)) {
-        if (typeof value === 'string') headers.set(name, value);
-        else if (Array.isArray(value)) headers.set(name, value.join(', '));
+      let request: Request;
+      try {
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(req.headers)) {
+          if (name === 'host' || value === undefined) continue;
+          headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+        }
+        const body = method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks);
+        request = new Request(`${origin}${target}`, { method, headers, ...(body ? { body } : {}), signal: controller.signal });
+      } catch {
+        plain(res, 400, 'bad_request');
+        return;
       }
-      const method = req.method ?? 'GET';
-      const body = method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks);
-      const request = new Request(`http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`, { method, headers, ...(body ? { body } : {}), signal: controller.signal });
       mock
         .handle(request)
         .then(async (response) => {
@@ -86,15 +131,18 @@ export async function startMockServer(options: StartMockServerOptions = {}): Pro
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
   });
+  const host = options.host ?? '127.0.0.1';
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(options.port ?? 0, options.host ?? '127.0.0.1', () => resolve());
+    server.listen(options.port ?? 0, host, () => resolve());
   });
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : (options.port ?? 0);
+  const url = `http://${urlHost(host)}:${port}`;
+  origin = url;
   return {
     mock,
-    url: `http://${options.host ?? '127.0.0.1'}:${port}`,
+    url,
     port,
     close: async () => {
       mock.closeSubscriptions();
@@ -102,4 +150,14 @@ export async function startMockServer(options: StartMockServerOptions = {}): Pro
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
+
+/** The host of a listening address in a URL: a wildcard becomes the loopback, an IPv6 address gets brackets. */
+export function urlHost(host: string): string {
+  if (host === '0.0.0.0' || host === '') return '127.0.0.1';
+  if (host === '::' || host === '[::]') return '[::1]';
+  if (host.includes(':') && !host.startsWith('[')) return `[${host}]`;
+  return host;
 }

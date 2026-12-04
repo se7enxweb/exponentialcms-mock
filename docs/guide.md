@@ -153,6 +153,21 @@ mock.persist(queryText, 'articles');      // returns the SHA-256
 Apollo's automatic persisted queries work as on a real site: a hash alone answers `PERSISTED_QUERY_NOT_FOUND` until a
 signed-in request sent the text with it (`automaticPersistedQueries`), a wrong hash is `BAD_USER_INPUT`, and
 `persistedQueriesOnly: 'anonymous'` refuses other queries of anonymous requests with `PERSISTED_QUERY_REQUIRED`.
+At most `maxPersistedQueries` (1000) automatic ones are kept; the oldest goes first.
+
+### The response cache
+
+The answers of persisted queries are kept as on a real site (`responseCache`, default on, for `responseCacheTtl`
+seconds), per siteaccess, user, query, variables and operation:
+
+- `X-GraphQL-Cache: MISS` the first time, `HIT` after; `BYPASS` for an answer that is not kept (it has errors, or it
+  names the signed-in user with `currentUser`). An ad-hoc query has no `X-GraphQL-Cache`.
+- A kept answer's body is the same for every request: its request id is only in `X-Request-Id`. It has a strong
+  `ETag`; a request with that `If-None-Match` gets `304 Not Modified` without a body. Every other answer has a weak
+  `ETag`.
+- `Cache-Control`: `public, max-age=0, must-revalidate` for an anonymous kept answer, `private, no-cache` for a
+  signed-in one, `private, no-store` for everything else.
+- Every change of content (any event of the journal) and every stored persisted query expire it.
 
 ## Revalidation by webhooks
 
@@ -181,8 +196,24 @@ of your own (a cache clear, a package's kind).
 `/api/graphql/subscribe` speaks graphql-sse ("distinct connections") as the kernel does: `: subscribed`, then an
 `event: next` with `id: 1.<n>` per event the subscriber may read, after its kind and filters (`classes`, `parentId`,
 `subtreeId`); `Last-Event-ID` replays what was missed. Anonymous subscriptions are `FORBIDDEN` unless
-`anonymousSubscriptions`. `mock.closeSubscriptions()` ends every stream (the client reconnects), and
-`heartbeatSeconds` and `subscriptionMaxDuration` set the timers (0 switches them off).
+`anonymousSubscriptions`. `mock.closeSubscriptions()` ends every stream at once (the client reconnects).
+`heartbeatSeconds` (15), `subscriptionMaxDuration` (280) and `subscriptionIdleTimeout` (0) set the timers, in seconds
+(0 switches one off); the timers never keep a test process alive. More than `maxSubscriptions` (200) open streams,
+`maxSubscriptionsPerUser` (5) of one signed-in user or `maxSubscriptionsPerAddress` (10) of one address (the
+`X-Forwarded-For` header) answer `429` with `SUBSCRIPTION_LIMIT`. An event whose answer cannot be written is left out,
+and the stream goes on with the next.
+
+## Limits and refusals
+
+- Every answer has the `X-RateLimit-*` headers, a refused one (401, 403, 400) too, and a refused request counts against
+  the limit of its address.
+- A body over `maxBodyBytes` (1 MiB; a multipart body: `maxMultipartBytes`, 32 MiB) answers `413`; the HTTP server stops
+  reading it.
+- An API key in the address (`?key=expk_...`) is refused with `401`; an OAuth token may come as the `token` parameter
+  (an `EventSource` cannot send headers).
+- The request log keeps the newest `maxRequests` (1000), the journal `maxEvents` (10 000); event positions keep
+  counting across `reset()`, so an SSE id of before a reset never names an event of after it.
+- `reset()` also brings the keys and the persisted queries back to what the constructor had.
 
 ```ts
 for await (const event of client.subscribe('subscription { contentPublished(classes: ["article"]) { objectId content { name } } }')) { ... }

@@ -68,6 +68,11 @@
   "peerDependencies": {
     "@exponentialcms/client": "^1.0.0"
   },
+  "peerDependenciesMeta": {
+    "@exponentialcms/client": {
+      "optional": true
+    }
+  },
   "publishConfig": {
     "access": "public"
   },

@@ -7,7 +7,7 @@ memory: lookups by id, remote id, path and URL alias, lists with cursors, search
 tokens, the mutations, cache tags, persisted queries, API keys, rate limits, subscriptions over SSE and signed
 webhooks. TypeScript, ESM and CommonJS, Node 20+, one runtime dependency (`graphql`).
 
-> Status: 1.0.0, not published yet. Peer: `@exponentialcms/client`.
+> Status: 1.0.0, not published yet. Optional peer: `@exponentialcms/client` (the mock runs without it; your tests use it as the client).
 
 ```sh
 npm install --save-dev @exponentialcms/mock @exponentialcms/client
@@ -75,7 +75,11 @@ Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `site
 `introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
 `persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
 `imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
-`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `heartbeatSeconds`, `subscriptionMaxDuration`.
+`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
+`subscriptionIdleTimeout`, `maxSubscriptions` (200), `maxSubscriptionsPerUser` (5), `maxSubscriptionsPerAddress` (10),
+`maxBodyBytes` (1 MiB), `maxMultipartBytes` (32 MiB), `responseCache`, `responseCacheTtl`, and the memory bounds
+`maxRequests` (1000), `maxEvents` (10 000), `maxPersistedQueries` (1000), `maxCachedAnswers` (1000), `maxRateCounters`
+(10 000).
 
 ## What it mirrors
 
@@ -84,9 +88,15 @@ Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `site
   `PERSISTED_QUERY_NOT_FOUND`, `PERSISTED_QUERY_NOT_SUPPORTED`, `PERSISTED_QUERY_REQUIRED`, `RATE_LIMITED`, and
   `extensions.requestId`; `data` is left out when it is null, as the kernel does.
 - **Headers**: `X-Exponential-Cache-Tags` (`ez-all`, `c`, `ct`, `s`, `l`, `pl`, `p`, `dq`, computed from what the answer
-  shows), `X-GraphQL-Schema`, `X-Request-Id`, `Cache-Control: private, no-store`, `X-RateLimit-*`.
+  shows), `X-GraphQL-Schema`, `X-Request-Id`, `ETag` (and `304` on `If-None-Match`), `Cache-Control`, and
+  `X-RateLimit-*` on every answer, refusals included.
+- **The response cache** of persisted queries: `X-GraphQL-Cache: MISS`, then `HIT` (`BYPASS` for an answer that is not
+  kept), `public, max-age=0, must-revalidate` for anonymous and `private, no-cache` for signed-in answers, expired by
+  every change of content.
 - **Keys**: `Authorization: Bearer expk_...` from `keys`; an unknown key, or one limited to other siteaccesses,
-  answers `401 {"error":"invalid_token"}`; a mutation needs `graphql:write`.
+  answers `401 {"error":"invalid_token"}`; a key in the address is refused; a mutation needs `graphql:write`.
+- **Limits**: depth, complexity, body size (413), rate limits (429 `RATE_LIMITED`), open subscriptions (429
+  `SUBSCRIPTION_LIMIT`), the stream's maximum duration (280 s) and idle timeout.
 - **Faults** for testing retries: `mock.faults.serverError()`, `rateLimit({ retryAfter })`, `shieldChallenge()`,
   `networkError()`, `timeout()`, `delay(ms)`, `respond(status, body)`.
 - **Events**: every mutation writes the journal (`mock.events()`); `/api/graphql/subscribe` streams them over SSE with
@@ -99,11 +109,24 @@ the site and to the mock and compares the shapes of the answers, the error codes
 
 - The mock is a test tool: it signs in with the keys you give it, holds no secrets of a real site, and its preview
   tokens and webhook signatures use secrets of the test.
-- `startMockServer` listens on 127.0.0.1 by default. Do not expose it.
+- `startMockServer` listens on 127.0.0.1 by default. Do not expose it. It builds every request on its own address,
+  never on the Host header, answers methods other than GET, HEAD, POST and OPTIONS with 405, and stops reading a body
+  over `maxBodyBytes` with 413.
+- A multipart request puts files only into its own variables: a path outside `variables`, or one through
+  `__proto__`, `constructor` or `prototype`, is ignored.
+- Memory is bounded for long runs: the request log, the journal, the stored queries, the cached answers and the rate
+  counters keep their newest entries only.
 - Rich text is rendered from the stored XML with safe link addresses only (`http`, `https`, `mailto`, `tel`, a path or
   an anchor), as a site renders it, so tests of a front end see the same markup.
 
 More in [docs/guide.md](docs/guide.md).
+
+## Maintainer notes
+
+- `@exponentialcms/write`, `@exponentialcms/codegen` and `@exponentialcms/datatypes` have no `prepare` script at the
+  commits the dev dependencies pin, so an install from Git has no `dist`. The tests then transpile their sources
+  (`test/sdk-load.ts`); once those packages build on install, the loader takes their `dist` as it is.
+- After changing `schema/default.graphql`, run `node scripts/embed-schema.mjs`; a test checks that the two agree.
 
 ## License
 
