@@ -24,6 +24,8 @@ export { ANONYMOUS_MUTATION_FIELDS, validateCollectedValue } from './collections
 export type { MockCollection, MockCollectionOptions, MockCollectionUserData, MockFieldError } from './collections.js';
 export { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA } from './shop.js';
 export type { MockCompany, MockCompanyRole, MockOrder, MockProduct, MockShippingMethod, MockShopOptions } from './shop.js';
+export { MockOAuthServer } from './oauth.js';
+export type { MockOAuthClient, MockOAuthOptions, MockOAuthUser } from './oauth.js';
 export { ERROR_CODES, MockApiError } from './errors.js';
 export type { ErrorCode, ErrorEntry } from './errors.js';
 export { KERNEL_KINDS, webhookBody } from './journal.js';

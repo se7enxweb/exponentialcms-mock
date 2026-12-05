@@ -77,13 +77,14 @@ await server.close();
 | `MockApiError(code, message, extensions?)` | an error with a kernel code (and more extensions), for resolvers of yours |
 | `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a proposed kernel piece): what was stored, the datatype rules |
 | `shop` option, `mock.shopOrders()`, `mock.offerQuote(id, prices, validUntil)`, `SHOP_SCHEMA` | the shop (the API proposed by @exponentialcms/commerce): prices, baskets with tokens, checkout, orders scoped to the caller, companies, approval, quotes |
+| `oauth` option (`clients`, `users`, `scopes`, `accessTokenSeconds`, `codeSeconds`) | the site's OAuth 2 server for sign-in tests: the login form at `/oauth/authorize` (also `/<siteaccess>/oauth/authorize`), `POST /api/auth/v1/oauth/token` with the code grant (PKCE S256 required, codes single use) and rotating refresh tokens; like 6.0.15 no `token_type` and plain-text errors; its tokens are OAuth tokens of the user at the GraphQL endpoint. Two-step sign-in, consent and social login stay on the real site's form |
 | `ERROR_CODES`, `KERNEL_KINDS`, `webhookBody()` | the error codes, the event kinds, the webhook payload |
 
 Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `siteaccesses`, `keys`, `baseUrl`,
 `introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
 `persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
 `imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
-`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
+`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `shop`, `oauth`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
 `subscriptionIdleTimeout`, `maxSubscriptions` (200), `maxSubscriptionsPerUser` (5), `maxSubscriptionsPerAddress` (10),
 `maxBodyBytes` (1 MiB), `maxMultipartBytes` (32 MiB), `responseCache`, `responseCacheTtl`, and the memory bounds
 `maxRequests` (1000), `maxEvents` (10 000), `maxPersistedQueries` (1000), `maxCachedAnswers` (1000), `maxRateCounters`

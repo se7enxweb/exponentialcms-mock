@@ -34,6 +34,7 @@ import { introspectionField, makeWalk, queryComplexity, queryDepth, rootType } f
 import { attachResolvers, type MockResolvers } from './resolvers.js';
 import { SiteBuilder, mockSite } from './site.js';
 import { MockStore } from './store.js';
+import { MockOAuthServer, type MockOAuthOptions } from './oauth.js';
 import type { MockEvent, MockKey, MockSiteData, MockSiteaccess, MockUser } from './types.js';
 import { clone, isRecord, randomHex, sha256Hex } from './util.js';
 
@@ -122,6 +123,12 @@ export interface MockServerOptions {
   collections?: MockCollectionOptions;
   /** The shop (the proposed kernel pieces of @exponentialcms/commerce): adds the shop types to the schema and answers them. */
   shop?: MockShopOptions;
+  /**
+   * The site's OAuth 2 authorization server: the login form at /oauth/authorize and the token endpoint
+   * /api/auth/v1/oauth/token (code with PKCE S256, rotating refresh tokens). Its tokens are OAuth tokens of the
+   * signed-in user at the GraphQL endpoint. Default: off (both paths answer 404).
+   */
+  oauth?: MockOAuthOptions;
   /** Seconds between SSE heartbeats (SubscriptionHeartbeat, default 15; 0: none). */
   heartbeatSeconds?: number;
   /** Seconds a stream stays open (SubscriptionMaxDuration, default 280; 0: until closed). */
@@ -302,6 +309,7 @@ export class MockServer {
   private readonly settings: ResolverSettings;
   private readonly journal: Journal;
   private readonly keys: MockKey[];
+  private readonly oauth: MockOAuthServer | undefined;
   private readonly persisted = new Map<string, string>();
   private readonly apq = new Map<string, string>();
   private readonly rate = new Map<string, { count: number; resetAt: number }>();
@@ -362,6 +370,7 @@ export class MockServer {
     // a change of content expires the response cache, as eZContentCacheManager's time stamp does on a real site
     this.journal.listen(() => this.responseCache.clear());
     this.keys = [...(options.keys ?? [])];
+    this.oauth = options.oauth ? new MockOAuthServer(options.oauth, (key) => this.keys.push(key), this.now) : undefined;
     for (const [name, query] of Object.entries(options.persistedQueries ?? {})) this.persist(query, name);
   }
 
@@ -428,6 +437,9 @@ export class MockServer {
     }
     if (request.method === 'OPTIONS') {
       return this.finish(record, new Response(null, { status: 204, headers: { Allow: 'GET, POST, OPTIONS' } }));
+    }
+    if (!endpoint && this.oauth && MockOAuthServer.handles(path)) {
+      return this.finish(record, await this.oauth.handle(request, path));
     }
     if (!endpoint) {
       return this.finish(record, this.json(404, { error: 'not_found' }));
@@ -1333,6 +1345,7 @@ export class MockServer {
     this.delivered.clear();
     this.keys.length = 0;
     this.keys.push(...(this.options.keys ?? []));
+    this.oauth?.clear();
     this.persisted.clear();
     for (const [name, query] of Object.entries(this.options.persistedQueries ?? {})) this.persist(query, name);
   }
