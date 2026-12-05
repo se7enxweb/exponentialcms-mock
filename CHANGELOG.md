@@ -2,6 +2,10 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: social sign-in in the OAuth server of the mock (option `oauth.social`, provider key -> login): the page
+  `/user2fa/oauth/<provider>?RedirectURI=<path>` of sevenx_authentication_2fa signs that user in to a site session
+  and goes on to the path (paths of the site only); the authorization view answers a signed-in browser with a code
+  without its form. An unknown provider answers 404.
 - Added: the shop over the API, proposed kernel pieces (not in Exponential 6.0.15; the design is in
   @exponentialcms/commerce, docs/design.md), switched on by the option `shop` of `createMockServer` (the schema
   gains the shop types only then): `Money` in minor units; `productPrice` and `productPrices` with VAT per country

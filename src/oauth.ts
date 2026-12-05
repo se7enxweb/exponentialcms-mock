@@ -5,8 +5,12 @@
  * `refresh_token` grant with rotating refresh tokens. Like the kernel it answers no `token_type` and plain-text errors.
  * A token it gives out is accepted by the GraphQL endpoint as an OAuth token of the signed-in user.
  *
- * Not modeled: two-step sign-in, passkeys, consent and social login (the site's web form does them; a test signs in
- * with login and password), id tokens, revocation (kernel pieces that 6.0.15 does not offer).
+ * Social sign-in (option `social`): `/user2fa/oauth/<provider>?RedirectURI=<path>` (also below a siteaccess), the page
+ * of sevenx_authentication_2fa, signs the provider's user in to a site session (an HttpOnly cookie) and redirects to
+ * the path; the authorization view then answers with a code without its form, as the site does for a signed-in user.
+ *
+ * Not modeled: two-step sign-in, passkeys and consent (the site's web form does them; a test signs in with login and
+ * password), the provider's own pages, id tokens, revocation (kernel pieces that 6.0.15 does not offer).
  */
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -39,6 +43,11 @@ export interface MockOAuthOptions {
   accessTokenSeconds?: number;
   /** How long a code may wait for its exchange, in seconds (default 60, single use). */
   codeSeconds?: number;
+  /**
+   * The social providers the site has switched on, by key (`google`), each with the login of the user (of `users`)
+   * whose sign-in it stands for. `/user2fa/oauth/<key>` signs that user in; an unknown key answers 404.
+   */
+  social?: Record<string, string>;
 }
 
 interface PendingCode {
@@ -55,6 +64,8 @@ interface Grant {
 }
 
 const AUTHORIZE = /^(?:\/[A-Za-z0-9_-]+)?\/oauth\/authorize$/;
+const SOCIAL = /^(\/[A-Za-z0-9_-]+)?\/user2fa\/oauth\/([^/]+)$/;
+const SESSION_COOKIE = 'mock_site_session';
 const TOKEN = '/api/auth/v1/oauth/token';
 
 function random(prefix: string): string {
@@ -79,6 +90,8 @@ function text(status: number, body: string): Response {
 export class MockOAuthServer {
   private readonly codes = new Map<string, PendingCode>();
   private readonly refreshTokens = new Map<string, Grant>();
+  /** The site sessions of social sign-ins: cookie value -> user id. */
+  private readonly sessions = new Map<string, number>();
 
   constructor(
     private readonly options: MockOAuthOptions,
@@ -88,13 +101,14 @@ export class MockOAuthServer {
 
   /** Whether a path is one of the authorization server's. */
   static handles(path: string): boolean {
-    return AUTHORIZE.test(path) || path === TOKEN;
+    return AUTHORIZE.test(path) || path === TOKEN || SOCIAL.test(path);
   }
 
   /** Forgets every code and refresh token (reset()). */
   clear(): void {
     this.codes.clear();
     this.refreshTokens.clear();
+    this.sessions.clear();
   }
 
   async handle(request: Request, path: string): Promise<Response> {
@@ -102,18 +116,49 @@ export class MockOAuthServer {
       if (request.method !== 'POST') return text(405, 'invalid_request: POST only');
       return this.token(await request.formData().catch(() => new FormData()), request.headers.get('authorization'));
     }
-    if (request.method === 'GET') return this.authorize(new URL(request.url).searchParams, undefined);
+    const social = SOCIAL.exec(path);
+    if (social) return request.method === 'GET' ? this.social(social[1] ?? '', decodeURIComponent(social[2] ?? ''), new URL(request.url)) : text(405, 'GET only');
+    if (request.method === 'GET') return this.authorize(new URL(request.url).searchParams, undefined, this.sessionUser(request));
     if (request.method === 'POST') {
       const form = await request.formData().catch(() => new FormData());
       const params = new URLSearchParams();
       for (const [name, value] of form) if (typeof value === 'string') params.append(name, value);
-      return this.authorize(params, params);
+      return this.authorize(params, params, undefined);
     }
     return text(405, 'invalid_request: GET or POST');
   }
 
+  /** The user of the request's site session (a social sign-in), if any. */
+  private sessionUser(request: Request): number | undefined {
+    for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+      const [name, ...value] = part.trim().split('=');
+      if (name === SESSION_COOKIE) return this.sessions.get(value.join('='));
+    }
+    return undefined;
+  }
+
+  /** The social sign-in page: signs the provider's user in to a site session and goes on to RedirectURI (a path). */
+  private social(prefix: string, provider: string, url: URL): Response {
+    const login = this.options.social?.[provider];
+    const user = login === undefined ? undefined : this.options.users.find((u) => u.login === login);
+    if (!user) return text(404, `The social provider ${provider} is not switched on.`);
+    const target = url.searchParams.get('RedirectURI') ?? '/';
+    // a path of the site only, as the kernel's safe redirect does
+    if (!/^\/(?![/\\])/.test(target)) return text(400, 'RedirectURI must be a path of the site');
+    const session = random('mocksess_');
+    this.sessions.set(session, user.userId ?? 14);
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${url.origin}${prefix}${target}`,
+        'Set-Cookie': `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; SameSite=Lax`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
   /** The authorization view: the login form (GET), or the sign-in and the redirect with a code (POST). */
-  private authorize(params: URLSearchParams, posted: URLSearchParams | undefined): Response {
+  private authorize(params: URLSearchParams, posted: URLSearchParams | undefined, sessionUserId: number | undefined): Response {
     const clientId = params.get('client_id') ?? '';
     const redirectUri = params.get('redirect_uri') ?? '';
     const client = this.options.clients.find((c) => c.clientId === clientId);
@@ -132,20 +177,17 @@ export class MockOAuthServer {
     if (params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
       return back({ error: 'invalid_request', error_description: 'PKCE with S256 is required' });
     }
+    const issueCode = (userId: number): Response => {
+      const code = random('mockcode_');
+      this.codes.set(code, { clientId, redirectUri, challenge, userId, expiresAt: this.now().getTime() + (this.options.codeSeconds ?? 60) * 1000 });
+      return back({ code });
+    };
+    // signed in to the site already (a social sign-in): no form
+    if (sessionUserId !== undefined && !posted) return issueCode(sessionUserId);
     let failed = false;
     if (posted) {
       const user = this.options.users.find((u) => u.login === (posted.get('login') ?? ''));
-      if (user && same(user.password, posted.get('password') ?? '')) {
-        const code = random('mockcode_');
-        this.codes.set(code, {
-          clientId,
-          redirectUri,
-          challenge,
-          userId: user.userId ?? 14,
-          expiresAt: this.now().getTime() + (this.options.codeSeconds ?? 60) * 1000,
-        });
-        return back({ code });
-      }
+      if (user && same(user.password, posted.get('password') ?? '')) return issueCode(user.userId ?? 14);
       failed = true;
     }
     const hidden = [...params]

@@ -121,3 +121,36 @@ test('without the option, the paths answer 404', async () => {
   const mock = createMockServer({ site: mockSite() });
   assert.equal((await mock.handle(new Request(`${SITE}/oauth/authorize`))).status, 404);
 });
+
+test('social sign-in: the site page signs the provider user in, and the authorization answers with a code', async () => {
+  const mock = createMockServer({
+    site: mockSite(),
+    oauth: {
+      clients: [{ clientId: 'app', clientSecret: 'app-secret', redirectUris: [REDIRECT] }],
+      users: [{ login: 'editor', password: 'publish', userId: 14 }],
+      social: { google: 'editor' },
+    },
+  });
+  const back = `/oauth/authorize?${authorizeParams().toString()}`;
+  const unknown = await mock.handle(new Request(`${SITE}/site/user2fa/oauth/github?RedirectURI=${encodeURIComponent(back)}`));
+  assert.equal(unknown.status, 404);
+  for (const bad of ['//evil.example/x', 'https://evil.example/', '/\\evil.example']) {
+    const refused = await mock.handle(new Request(`${SITE}/site/user2fa/oauth/google?RedirectURI=${encodeURIComponent(bad)}`));
+    assert.equal(refused.status, 400, bad);
+  }
+  const social = await mock.handle(new Request(`${SITE}/site/user2fa/oauth/google?RedirectURI=${encodeURIComponent(back)}`));
+  assert.equal(social.status, 302);
+  const location = new URL(social.headers.get('Location') ?? '');
+  assert.equal(location.pathname, '/site/oauth/authorize');
+  const cookie = (social.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+  assert.match(social.headers.get('Set-Cookie') ?? '', /HttpOnly/);
+  // without the session the form is shown; with it, a code at once
+  assert.equal((await mock.handle(new Request(location.href))).status, 200);
+  const res = await mock.handle(new Request(location.href, { headers: { Cookie: cookie } }));
+  assert.equal(res.status, 302);
+  const code = new URL(res.headers.get('Location') ?? '').searchParams.get('code') ?? '';
+  const tokens = await token(mock, { grant_type: 'authorization_code', client_id: 'app', client_secret: 'app-secret', code, redirect_uri: REDIRECT, code_verifier: VERIFIER });
+  assert.equal(tokens.status, 200);
+  // a made-up session cookie is not a sign-in
+  assert.equal((await mock.handle(new Request(location.href, { headers: { Cookie: 'mock_site_session=mocksess_forged' } }))).status, 200);
+});
