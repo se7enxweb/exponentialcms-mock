@@ -2,6 +2,9 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: `formsSubmit` refuses a value for any field the definition does not offer, a collector graphql.ini hides
+  (a recipient address) too, with 422 `unknown_field` and `errors[]` (`field`, `message`, never the value), before
+  anything is stored or mailed, as the kernel does since se7enxweb/exponential#419 was fixed.
 - Added: the feature set `forms` of the API contract (kernel PR #419), option `forms`: `formsDefinition` (the
   collector fields graphql.ini does not hide, the JSON Schema of a submission, `anonymous`, `handling`,
   `apiSubmittable`), `formsSubmit` (the kernel's order of refusals as problem documents: 404 `not_found`, 409

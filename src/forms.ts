@@ -9,7 +9,8 @@
  * the kernel's order: a readable, published form at the node (404 `not_found` otherwise); the fields graphql.ini
  * HiddenFieldList[] and HiddenDatatypeList[] hide are never in the definition, and a required one among them makes the
  * form `apiSubmittable: false`, which formsSubmit answers with 409 `not_api_submittable`; anonymous submissions only
- * where collect.ini allows them (401 `unauthorized`); a value for a field the form does not have is 422 `invalid`;
+ * where collect.ini allows them (401 `unauthorized`); a value for a field the definition does not offer (a hidden one
+ * too) is 422 `unknown_field` with `errors[]` (`field`, `message`), before anything is stored;
  * `unique` handling answers 409 `already_submitted` the second time; every datatype validates its value (422 `invalid`
  * with `errors[]`: `field` and the datatype's message, never the value). Mutations need the scope `edit`: a public read
  * key or a key without it is refused (403 `forbidden`); an anonymous request without a key may submit.
@@ -308,9 +309,14 @@ export function answerForms(
   if (ctx.user.anonymous && !anonymousAllowed(collections, info.identifier)) {
     return problem(401, 'unauthorized', 'Anonymous users cannot submit this form: log in');
   }
-  for (const k of Object.keys(values)) {
-    // the kernel checks against every collector of the form (expInfoCollectionForm::collect()), hidden ones too
-    if (!form.fields.some((f) => f.identifier === k)) return problem(422, 'invalid', `'${k}' is not a field of this form`);
+  // only the fields the definition offers (se7enxweb/exponential#419): a collector graphql.ini hides (a recipient
+  // address) is refused like a field the form does not have, before anything is stored or mailed; the answer names
+  // the fields, never a value
+  const unknown = Object.keys(values).filter((k) => !form.shown.some((f) => f.identifier === k));
+  if (unknown.length > 0) {
+    return problem(422, 'unknown_field', 'The submission has fields this form does not offer.', {
+      errors: unknown.map((field) => ({ field, message: 'This form does not offer this field.' })),
+    });
   }
   const handling = userDataOf(collections, info.identifier);
   const errors: { field: string; message: string }[] = [];

@@ -244,8 +244,9 @@ mock.forms?.hiddenFields.push('*/email'); // a required field hidden: apiSubmitt
   Schema of `values`. A required hidden field makes it `apiSubmittable: false`.
 - Errors are problem documents (`application/problem+json`, `code`): 404 `not_found` (no readable published form at
   the node; a hidden one is not revealed), 409 `not_api_submittable`, 401 `unauthorized` (anonymous where
-  `collections.anonymous` is false), 422 `invalid` (a field the form does not have; or `errors[]` with `field` and the
-  datatype's message, never the value), 409 `already_submitted` (`unique`), 403 `forbidden` (a public read key, or a
+  `collections.anonymous` is false), 422 `unknown_field` (a field the definition does not offer, a hidden one too,
+  refused before anything is stored: `errors[]` with `field` and a message), 422 `invalid` (`errors[]` with `field`
+  and the datatype's message, never the value), 409 `already_submitted` (`unique`), 403 `forbidden` (a public read key, or a
   key without the scope `edit`; an anonymous request without a key may submit), 429 `rate_limited` (the API's rate
   limits, `rateLimit`).
 - `mailSent` is true when the form's collector type (`collectorTypes`, default `feedback` for `feedback_form`) is in

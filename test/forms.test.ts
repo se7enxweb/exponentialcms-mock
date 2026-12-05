@@ -87,9 +87,17 @@ test('forms.submit: refusals in the kernel order, never naming a value', async (
   const missing = await call(mock, 'POST', '/60/submissions', { values: { email: 'ada@example.com' } });
   assert.equal(missing.status, 422);
   assert.deepEqual((missing.json['errors'] as { field: string }[]).map((e) => e.field).sort(), ['message', 'sender_name', 'subject']);
-  const unknown = await call(mock, 'POST', '/60/submissions', { values: { ...VALID, nope: 'x' } });
+  const unknown = await call(mock, 'POST', '/60/submissions', { values: { ...VALID, nope: 'x-zz8' } });
   assert.equal(unknown.status, 422);
-  assert.equal(unknown.json['errors'], undefined);
+  assert.equal(unknown.json['code'], 'unknown_field');
+  assert.deepEqual(unknown.json['errors'], [{ field: 'nope', message: 'This form does not offer this field.' }]);
+  assert.ok(!JSON.stringify(unknown.json).includes('zz8'), 'no value in the answer');
+  // a collector the site hides (the recipient) is not offered: refused, never stored or mailed
+  const hidden = await call(mock, 'POST', '/60/submissions', { values: { ...VALID, recipient: 'attacker-zz7@evil.example' } });
+  assert.equal(hidden.status, 422);
+  assert.equal(hidden.json['code'], 'unknown_field');
+  assert.deepEqual(hidden.json['errors'], [{ field: 'recipient', message: 'This form does not offer this field.' }]);
+  assert.ok(!JSON.stringify(hidden.json).includes('zz7'), 'no value in the answer');
   assert.equal((await call(mock, 'POST', '/60/submissions', { values: VALID }, { Authorization: 'Bearer expk_public' })).status, 403);
   assert.equal((await call(mock, 'POST', '/60/submissions', { values: VALID }, { Authorization: 'Bearer expk_read' })).status, 403);
   assert.equal((await call(mock, 'POST', '/60/submissions', { values: VALID }, { Authorization: 'Bearer expk_unknown' })).status, 401);
