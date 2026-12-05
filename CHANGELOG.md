@@ -2,6 +2,22 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: the shop over the API, proposed kernel pieces (not in Exponential 6.0.15; the design is in
+  @exponentialcms/commerce, docs/design.md), switched on by the option `shop` of `createMockServer` (the schema
+  gains the shop types only then): `Money` in minor units; `productPrice` and `productPrices` with VAT per country
+  in the rule order of the kernel's VAT handler, discounts per user, company price lists and prices per currency;
+  baskets (`basketCreate` answers an anonymous caller a 256-bit token once, kept hashed; `basketAddItem`,
+  `basketUpdateItem`, `basketRemoveItem`, `basketSetCountry`, `basketSetCurrency`, `basketSetShipping`,
+  `basketMerge`, `shippingMethods`), open to anonymous callers like `anonymousMutationFields()`; no field takes a
+  price; `checkout` re-prices for the delivery country and refuses a changed total (`BAD_USER_INPUT`, `reason:
+  PRICE_CHANGED`, `extensions.totalGross`), one idempotency key placing one order; `myOrders`, `order` (`NOT_FOUND`
+  unless the buyer, an approver of the buyer's company or a shop administrator), `orderByReceipt`; companies with
+  roles, approval above a limit (`orderApprove`, never by the buyer) and quotes (`quoteRequest`,
+  `mock.offerQuote()`, `quoteAccept`); new anonymous baskets limited per caller. `mock.shopOrders()` reads the
+  stored orders; `SHOP_SCHEMA` and `SHOP_ANONYMOUS_MUTATION_FIELDS` are exported. A gone basket answers `reason:
+  BASKET_NOT_FOUND` (items and content a plain `NOT_FOUND`); duplicate option fields are refused; approval fails
+  closed in a currency without a limit; quotes are accepted once, keep their quantities and expire until checkout; a
+  replayed checkout answers its original payment step.
 - Added: information collection over the API, a proposed kernel piece (not in Exponential 6.0.15; the design is in
   @exponentialcms/forms, docs/design.md): the mutation `submitCollection(contentId, fields, language, honeypot,
   captchaToken, idempotencyKey)`, open to anonymous callers without `anonymousMutations` when it is the only root

@@ -22,6 +22,8 @@ export type { ClassFieldInfo, ClassInfo, FieldConstraints } from './classes.js';
 export { DEFAULT_SCHEMA } from './default-schema.js';
 export { ANONYMOUS_MUTATION_FIELDS, validateCollectedValue } from './collections.js';
 export type { MockCollection, MockCollectionOptions, MockCollectionUserData, MockFieldError } from './collections.js';
+export { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA } from './shop.js';
+export type { MockCompany, MockCompanyRole, MockOrder, MockProduct, MockShippingMethod, MockShopOptions } from './shop.js';
 export { ERROR_CODES, MockApiError } from './errors.js';
 export type { ErrorCode, ErrorEntry } from './errors.js';
 export { KERNEL_KINDS, webhookBody } from './journal.js';

@@ -219,6 +219,47 @@ mock.collections(50); // [{ values: { sender_name: 'Ada', ... }, creator: 'ip:lo
   `test-captcha-pass`; pass `collections.verifyCaptcha` for your own.
 - To test code against a kernel without the piece, pass a schema without the mutation: the answer is `VALIDATION`.
 
+## The shop (proposed kernel pieces)
+
+Exponential 6.0.15 has no shop in its API. The option `shop` adds the API proposed by `@exponentialcms/commerce`
+(docs/design.md there) to the schema and answers it, so basket and checkout code can be tested end to end:
+
+```ts
+const mock = createMockServer({
+  site: mockSite().article({ id: 100, title: 'Shirt' }),
+  shop: {
+    products: { 100: { price: '100.00', vatIncluded: false } },
+    vatRules: [{ country: '*', vatPercent: 19 }, { country: 'AT', vatPercent: 20 }],
+    shipping: [{ id: 'dhl', name: 'DHL', cost: { EUR: '4.90' }, vatPercent: 19 }],
+  },
+});
+```
+
+- `productPrice`, `productPrices`: the caller's price (VAT per country with the rule order of the kernel's VAT
+  handler, `discounts` per user id, a company's `priceLists`, `prices` per currency as `ezmultiprice`), as `Money`
+  in minor units. Content that cannot be read, or is not a product, is `null`.
+- `basketCreate` answers an anonymous caller a token (256 bits, kept hashed) once; every basket field of an anonymous
+  caller needs it (else `NOT_FOUND`). A signed-in user's basket is bound to the user; a signed-in call with a token is
+  `BAD_USER_INPUT` (`reason: TOKEN_NOT_EXPECTED`), `basketMerge(token)` moves an anonymous basket in.
+- No field takes a price. `checkout(token, account, expectedTotal, idempotencyKey)` re-prices the basket for the
+  account's country and answers `BAD_USER_INPUT` with `reason: PRICE_CHANGED` and `extensions.totalGross` when the
+  total differs; the same idempotency key answers the same order. `shop.payment` makes it answer a payment step.
+- `order(id)` is `NOT_FOUND` unless the caller is the buyer, an APPROVER or ADMIN of the buyer's company, or in
+  `shop.administrators`; `myOrders` lists the caller's; `orderByReceipt(receiptToken)` opens one by its token.
+- `companies`: an order of a BUYER above `approvalLimit` is `AWAITING_APPROVAL` until an APPROVER or ADMIN (never
+  the buyer) calls `orderApprove`. `quoteRequest` turns a basket into a quote, `mock.offerQuote(id, prices,
+  validUntil)` answers it, `quoteAccept` fills the basket at the offered prices.
+- A basket that is gone (unknown or expired token, checked out, merged) is `NOT_FOUND` with `reason: BASKET_NOT_FOUND`;
+  a missing item or content is a plain `NOT_FOUND`, so a client replaces its token only on the first. An option field
+  chosen twice is `DUPLICATE_OPTION`.
+- Approval fails closed: a company with `approvalLimit`s but none in the basket's currency sends every BUYER order of
+  that currency to approval. A quote is accepted once (`quoteAccept` sets it `ACCEPTED`); its lines keep their
+  quantities (`QUOTE_LINE`; they can be removed), and its `validUntil` is checked again at checkout (`QUOTE_EXPIRED`).
+  A replayed checkout (same idempotency key) answers the original order and payment step.
+- `mock.shopOrders()` reads the stored orders; `basketsPerMinute` limits new anonymous baskets per caller (the socket
+  address, or `X-Forwarded-For` from a key with the scope `shop:proxy`, the proposed `trustedProxy` piece).
+- Without the option the schema has none of it (a kernel of today).
+
 ## Faults: testing retries and error handling
 
 ```ts

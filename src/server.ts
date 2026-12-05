@@ -25,6 +25,7 @@ import {
 } from 'graphql';
 import { classesFromSummary, mergeClasses, type ClassInfo } from './classes.js';
 import { ANONYMOUS_MUTATION_FIELDS, collectionResolvers, collectionsOf, type MockCollection, type MockCollectionOptions } from './collections.js';
+import { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA, offerQuoteIn, shopOrdersOf, shopResolvers, type MockOrder, type MockShopOptions } from './shop.js';
 import { TagCollector, canRead, readsSection, type MockContext, type ResolvedSiteaccess, type ResolverSettings } from './context.js';
 import { DEFAULT_SCHEMA } from './default-schema.js';
 import { MockApiError, type ErrorEntry } from './errors.js';
@@ -119,6 +120,8 @@ export interface MockServerOptions {
   resolvers?: MockResolvers;
   /** Information collection (the proposed kernel piece submitCollection): anonymous data, user data, limits, captcha. */
   collections?: MockCollectionOptions;
+  /** The shop (the proposed kernel pieces of @exponentialcms/commerce): adds the shop types to the schema and answers them. */
+  shop?: MockShopOptions;
   /** Seconds between SSE heartbeats (SubscriptionHeartbeat, default 15; 0: none). */
   heartbeatSeconds?: number;
   /** Seconds a stream stays open (SubscriptionMaxDuration, default 280; 0: until closed). */
@@ -237,12 +240,12 @@ const JSON_TYPE = 'application/json; charset=UTF-8';
  * Whether every root field of a mutation is open to anonymous callers (anonymousMutationFields() of a schema
  * extension, as the kernel reads it): __typename may come along; a fragment at the root is never open.
  */
-function openToAnonymous(operation: OperationDefinitionNode): boolean {
+function openToAnonymous(operation: OperationDefinitionNode, shop = false): boolean {
   let open = false;
   for (const selection of operation.selectionSet.selections) {
     if (selection.kind !== Kind.FIELD) return false;
     if (selection.name.value === '__typename') continue;
-    if (!ANONYMOUS_MUTATION_FIELDS.has(selection.name.value)) return false;
+    if (!ANONYMOUS_MUTATION_FIELDS.has(selection.name.value) && !(shop && SHOP_ANONYMOUS_MUTATION_FIELDS.has(selection.name.value))) return false;
     open = true;
   }
   return open;
@@ -311,7 +314,7 @@ export class MockServer {
   constructor(options: MockServerOptions = {}) {
     this.options = options;
     this.now = options.now ?? (() => new Date());
-    const sdl = options.schema ?? DEFAULT_SCHEMA;
+    const sdl = options.shop ? `${options.schema ?? DEFAULT_SCHEMA}\n${SHOP_SCHEMA}` : (options.schema ?? DEFAULT_SCHEMA);
     this.schema = buildSchema(sdl);
     const summary = options.classes === undefined ? undefined : classesFromSummary(options.classes);
     this.classes = mergeClasses(this.schema, summary?.classes);
@@ -328,7 +331,12 @@ export class MockServer {
     }
     const collecting = this.schema.getMutationType()?.getFields()['submitCollection'] !== undefined;
     const custom = options.resolvers ?? {};
-    attachResolvers(this.schema, this.classes, collecting ? { ...custom, Mutation: { ...collectionResolvers(options.collections), ...custom['Mutation'] } } : custom);
+    const shop = options.shop ? shopResolvers(options.shop) : undefined;
+    attachResolvers(this.schema, this.classes, {
+      ...custom,
+      ...(shop ? { Query: { ...shop.Query, ...custom['Query'] } } : {}),
+      ...(collecting || shop ? { Mutation: { ...(collecting ? collectionResolvers(options.collections) : {}), ...(shop?.Mutation ?? {}), ...custom['Mutation'] } } : {}),
+    });
     const site = options.site instanceof SiteBuilder ? options.site.build() : (options.site ?? mockSite().build());
     this.initial = clone(site);
     this.store = new MockStore(clone(site), this.classes);
@@ -369,11 +377,11 @@ export class MockServer {
   /**
    * Who a request comes from, for the limits of information collection: the socket address, or the first address of
    * X-Forwarded-For when the socket is a trusted proxy (collections.trustedProxies) or the request's key has the scope
-   * collect:proxy (the proposed piece trustedProxy). An untrusted X-Forwarded-For is ignored.
+   * collect:proxy (the proposed piece trustedProxy), or shop:proxy with the shop. An untrusted X-Forwarded-For is ignored.
    */
   private callerAddress(request: Request, identity: Identity): string {
     const socket = this.socketAddresses.get(request) ?? 'local';
-    const trusted = (this.options.collections?.trustedProxies ?? []).includes(socket) || (identity.key?.scopes ?? []).includes('collect:proxy');
+    const trusted = (this.options.collections?.trustedProxies ?? []).includes(socket) || (identity.key?.scopes ?? []).includes('collect:proxy') || (this.options.shop !== undefined && (identity.key?.scopes ?? []).includes('shop:proxy'));
     const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
     return trusted && forwarded ? forwarded : socket;
   }
@@ -747,7 +755,7 @@ export class MockServer {
     }
     const ctx = this.context(siteaccess, identity, requestId, this.callerAddress(request, identity));
     if (operation.operation === 'mutation') {
-      const refusal = this.mutationRefusal(request.method, siteaccess, identity, openToAnonymous(operation));
+      const refusal = this.mutationRefusal(request.method, siteaccess, identity, openToAnonymous(operation, this.options.shop !== undefined));
       if (refusal) return refuse(refusal.code, refusal.message);
     }
     const result = (await execute({ schema: this.schema, document, variableValues: params.variables ?? {}, operationName: params.operationName ?? null, contextValue: ctx, rootValue: {} })) as ExecutionResult;
@@ -858,7 +866,7 @@ export class MockServer {
     if (operation.operation !== 'subscription') {
       // a query or mutation sent here is answered as one next and a complete
       if (operation.operation === 'mutation') {
-        const refusal = this.mutationRefusal('POST', siteaccess, identity, openToAnonymous(operation));
+        const refusal = this.mutationRefusal('POST', siteaccess, identity, openToAnonymous(operation, this.options.shop !== undefined));
         if (refusal) return fail(403, refusal.code, refusal.message);
       }
       const ctx = this.context(siteaccess, identity, randomHex(8), this.callerAddress(request, identity));
@@ -1157,6 +1165,21 @@ export class MockServer {
    */
   collections(contentId?: number): MockCollection[] {
     return collectionsOf(this.store).filter((c) => contentId === undefined || c.contentId === contentId);
+  }
+
+  /** The orders the shop stored (option `shop`, the proposed kernel pieces), oldest first, as copies. */
+  shopOrders(): MockOrder[] {
+    return shopOrdersOf(this.store);
+  }
+
+  /**
+   * The shop answers a quote request (as its administration would): net unit prices by content id, valid until a time
+   * (ISO 8601, null: no end). quoteAccept then fills the buyer's basket at those prices.
+   *
+   *   mock.offerQuote(1, { 57: '80.00' }, '2026-12-31T00:00:00Z');
+   */
+  offerQuote(id: number, prices: Record<number, string>, validUntil: string | null = null): void {
+    offerQuoteIn(this.store, id, prices, validUntil);
   }
 
   // events and webhooks

@@ -76,6 +76,7 @@ await server.close();
 | `classesFromSchema(schema)`, `classesFromSummary(summary)` | the classes of a schema or a summary |
 | `MockApiError(code, message, extensions?)` | an error with a kernel code (and more extensions), for resolvers of yours |
 | `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a proposed kernel piece): what was stored, the datatype rules |
+| `shop` option, `mock.shopOrders()`, `mock.offerQuote(id, prices, validUntil)`, `SHOP_SCHEMA` | the shop (the API proposed by @exponentialcms/commerce): prices, baskets with tokens, checkout, orders scoped to the caller, companies, approval, quotes |
 | `ERROR_CODES`, `KERNEL_KINDS`, `webhookBody()` | the error codes, the event kinds, the webhook payload |
 
 Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `siteaccesses`, `keys`, `baseUrl`,
