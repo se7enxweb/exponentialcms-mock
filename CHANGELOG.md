@@ -2,6 +2,15 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: the feature set `commerce` of the API contract (kernel PRs #420 and #422), option `commerce`: products and
+  one product with prices and options, the basket of an anonymous client by a signed token in `X-Exponential-Basket`
+  or of the signed-in user (a token sent along is merged and gone), add, update and remove lines, checkout start,
+  confirm (`placed`, or `payment` with the gateway's https address) and cancel, the customer's own completed orders,
+  the wish list, below `/api/content/v1/commerce`. Every refusal is the kernel's problem document in the kernel's
+  order (policy, key scope, the input schema with `errors[]`, then `basket_token_invalid`, `basket_token_required`,
+  `basket_gone`, `checkout_running`, `basket_empty`, `no_checkout`, `sign_in_required`). The catalogue falls back to
+  the option `shop`; `mock.commerceOrders()` and `mock.completeCommercePayment(orderId)` read the orders and play the
+  gateway's callback.
 - Added: the kind `notification.created` (enum value `notification_created`) of the feature set notifications, as
   se7enxweb/exponential#441 declares it: recipient-only, fields `id`, `type`, `source`, `reference`;
   `mock.notify(userId, notification)` adds one. The recipient is never a field of the event, and an event of a

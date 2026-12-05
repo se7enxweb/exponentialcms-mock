@@ -25,6 +25,7 @@ import {
 } from 'graphql';
 import { classesFromSummary, mergeClasses, type ClassInfo } from './classes.js';
 import { answerForms, formsSettings, handlesForms, problem, type MockFormsOptions, type MockFormsSettings } from './forms.js';
+import { answerCommerce, commerceOrdersOf, commerceSettings, completeCommercePaymentIn, handlesCommerce, type MockCommerceOptions, type MockCommerceOrder, type MockCommerceSettings } from './commerce.js';
 import { ANONYMOUS_MUTATION_FIELDS, collectionResolvers, collectionsOf, type MockCollection, type MockCollectionOptions } from './collections.js';
 import { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA, offerQuoteIn, shopOrdersOf, shopResolvers, type MockOrder, type MockShopOptions } from './shop.js';
 import { TagCollector, canRead, readsSection, type MockContext, type ResolvedSiteaccess, type ResolverSettings } from './context.js';
@@ -130,6 +131,13 @@ export interface MockServerOptions {
   forms?: MockFormsOptions | true;
   /** The shop (the proposed kernel pieces of @exponentialcms/commerce): adds the shop types to the schema and answers them. */
   shop?: MockShopOptions;
+  /**
+   * The feature set commerce of the API contract (REST below /api/content/v1/commerce: products, orders, the basket
+   * with signed tokens, checkout and the wish list of kernel PRs #420 and #422, the operations commerce* of
+   * @exponentialcms/api); off without it, as on a site without EnabledSetList[]=commerce. The catalogue is the
+   * option's own or, where it names none, the option `shop`'s (products by content id, VAT, discounts, payment).
+   */
+  commerce?: MockCommerceOptions | true;
   /**
    * The site's OAuth 2 authorization server: the login form at /oauth/authorize and the token endpoint
    * /api/auth/v1/oauth/token (code with PKCE S256, rotating refresh tokens). Its tokens are OAuth tokens of the
@@ -327,6 +335,8 @@ export class MockServer {
   readonly forms: MockFormsSettings | undefined;
   /** The OpenID Connect provider of option `oidc` (undefined without it). */
   readonly oidc: MockOidcProvider | undefined;
+  /** The settings of the feature set commerce (option `commerce`; undefined without it): a test may change them. */
+  readonly commerce: MockCommerceSettings | undefined;
   private readonly persisted = new Map<string, string>();
   private readonly apq = new Map<string, string>();
   private readonly rate = new Map<string, { count: number; resetAt: number }>();
@@ -390,6 +400,7 @@ export class MockServer {
     this.oauth = options.oauth ? new MockOAuthServer(options.oauth, (key) => this.keys.push(key), this.now) : undefined;
     this.oidc = options.oidc ? new MockOidcProvider(options.oidc, this.now) : undefined;
     this.forms = options.forms ? formsSettings(options.forms === true ? {} : options.forms) : undefined;
+    this.commerce = options.commerce ? commerceSettings(options.commerce === true ? {} : options.commerce, options.shop) : undefined;
     for (const [name, query] of Object.entries(options.persistedQueries ?? {})) this.persist(query, name);
   }
 
@@ -466,6 +477,9 @@ export class MockServer {
     if (!endpoint && this.forms && handlesForms(path)) {
       return this.finish(record, await this.contractForms(request, path, record));
     }
+    if (!endpoint && this.commerce && handlesCommerce(path)) {
+      return this.finish(record, await this.contractCommerce(request, url, path, record));
+    }
     if (!endpoint) {
       return this.finish(record, this.json(404, { error: 'not_found' }));
     }
@@ -541,6 +555,43 @@ export class MockServer {
     }
     const ctx = this.context(siteaccess, identity, randomHex(8), this.callerAddress(request, identity));
     return answer(answerForms(ctx, this.forms as MockFormsSettings, this.options.collections ?? {}, { method: request.method, path, body }, identity.key), rate.headers);
+  }
+
+  /** The feature set commerce of the contract (src/commerce.ts): the request's key or token, the rate limit, the body. */
+  private async contractCommerce(request: Request, url: URL, path: string, record: MockRequestRecord): Promise<Response> {
+    const answer = (a: { status: number; body: unknown; headers: Record<string, string> }, extra: Record<string, string> = {}): Response =>
+      new Response(JSON.stringify(a.body), { status: a.status, headers: { ...a.headers, ...extra, 'X-Exponential-Schema': this.schemaHash } });
+    const siteaccess = this.siteaccessOf(request);
+    record.siteaccess = siteaccess.name;
+    const header = request.headers.get('authorization');
+    const token = header ? /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim() : undefined;
+    let identity: Identity = { user: this.anonymousUser(), signedInBy: 'anonymous', key: undefined };
+    if (header) {
+      const key = token ? this.keys.find((k) => k.key === token) : undefined;
+      if (!key || (key.siteaccesses && !key.siteaccesses.includes(siteaccess.name))) return answer(problem(401, 'unauthorized', 'The API key or token is not valid.'));
+      const user = this.store.data.users.find((u) => u.id === (key.userId ?? 14)) ?? { id: key.userId ?? 14, login: 'admin', name: 'Administrator User' };
+      identity = { user, signedInBy: key.key.startsWith('expk_') ? 'apikey' : 'token', key };
+    }
+    record.user = { id: identity.user.id, signedInBy: identity.signedInBy };
+    const rate = this.countRate(request, identity);
+    if (rate.limited) {
+      return answer(problem(429, 'rate_limited', `Too many requests; try again in ${rate.reset} seconds.`), { ...rate.headers, 'Retry-After': String(rate.reset) });
+    }
+    let body: unknown;
+    if (request.method.toUpperCase() !== 'GET') {
+      const text = await request.text();
+      record.body = text;
+      if (text.length > (this.options.maxBodyBytes ?? 1_048_576)) return answer(problem(413, 'bad_request', 'The body is too large.'), rate.headers);
+      if (text.trim() !== '') {
+        try {
+          body = JSON.parse(text);
+        } catch {
+          return answer(problem(400, 'bad_request', 'The body is not JSON.'), rate.headers);
+        }
+      }
+    }
+    const ctx = this.context(siteaccess, identity, randomHex(8), this.callerAddress(request, identity));
+    return answer(answerCommerce(ctx, this.commerce as MockCommerceSettings, { method: request.method, path, query: url.searchParams, body, headers: request.headers }, identity.key), rate.headers);
   }
 
   // the parts of a request
@@ -1244,6 +1295,24 @@ export class MockServer {
   /** The orders the shop stored (option `shop`, the proposed kernel pieces), oldest first, as copies. */
   shopOrders(): MockOrder[] {
     return shopOrdersOf(this.store);
+  }
+
+  /** The orders of the feature set commerce (option `commerce`, the contract), temporary ones too, oldest first, as copies. */
+  commerceOrders(): MockCommerceOrder[] {
+    return commerceOrdersOf(this.consoleContext());
+  }
+
+  /**
+   * The payment gateway's callback for an order of the feature set commerce: a checkout that answered `payment`
+   * completes (status Paid) and its basket is gone. False when the order is not waiting for a payment.
+   */
+  completeCommercePayment(orderId: number): boolean {
+    return completeCommercePaymentIn(this.consoleContext(), orderId);
+  }
+
+  private consoleContext(): MockContext {
+    const siteaccess = this.siteaccessOf(new Request(`${this.options.baseUrl ?? 'https://www.example.com'}/`));
+    return this.context(siteaccess, { user: this.anonymousUser(), signedInBy: 'anonymous', key: undefined }, randomHex(8));
   }
 
   /**

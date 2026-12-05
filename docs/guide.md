@@ -253,6 +253,49 @@ mock.forms?.refuseNext.push('email'); // the next formsSubmit only: 422 unknown_
 - `mailSent` is true when the form's collector type (`collectorTypes`, default `feedback` for `feedback_form`) is in
   `sendEmail` (default `feedback`). The submissions list needs a user in `readers` (default the administrator, 14).
 
+## Commerce on the API contract (the feature set `commerce`)
+
+The kernel's API contract has the feature set `commerce` (se7enxweb/exponential#420: products and prices, the
+customer's orders; #422: the basket with signed tokens, checkout through the shop's operations, the wish list; the
+operations `commerce*` of @exponentialcms/api). The option `commerce` answers them below `/api/content/v1/commerce`,
+as a site with `[ApiOperationSettings] EnabledSetList[]=commerce` does; without it they answer 404. The catalogue is
+the option's own or, where it names none, the option `shop`'s: products by content id, the VAT rule of the country
+`*` (the contract has no buyer country), the discount percent per user, the payment gateway.
+
+```ts
+const mock = createMockServer({
+  site: mockSite().folder({ name: 'Shop' }, (shop) => shop.article({ title: 'Mug' })), // Mug: object 51 at node 61
+  commerce: { products: { 51: { price: '100.00' } }, payment: { redirectUrl: 'https://pay.example.test/session' } },
+});
+const api = createCommerceApi({ baseUrl: 'https://www.example.com', fetch: mock.fetch }); // @exponentialcms/api
+const { token } = await api.commerceBasketCreate(); // anonymous: a signed token, answered once
+const basket = { headers: { 'X-Exponential-Basket': token ?? '' } };
+await api.commerceBasketAdd({ nodeId: 61, quantity: 2 }, basket); // totals.totalIncVat 238
+await api.commerceCheckoutStart({ firstName: 'Ada', lastName: 'Example', email: 'ada@example.test' }, basket); // status review
+const paying = await api.commerceCheckoutConfirm({}, basket); // status payment, redirectUrl https://pay.example.test/session?order=1001
+mock.completeCommercePayment(paying.orderId ?? 0); // the gateway's callback: the order is Paid, the token's basket gone
+```
+
+- Baskets as `expApiBasket` keeps them: an anonymous token `<32 hex id>.<32 hex HMAC>` in `X-Exponential-Basket`; a
+  signed-in user's one basket, into which a token sent along is merged (the token's basket is then gone). An unused
+  basket expires after `sessionTimeout` seconds (default 3600, site.ini `SessionTimeout`).
+- Amounts are numbers rounded to 4 digits, as `expCommerceExport::num()` writes them: a line's unit prices include
+  the discount of the discount rules (`discounts` per user id), `totals` include the shipping handler's cost
+  (`shipping: { cost, vatPercent }`).
+- Checkout: `commerceCheckoutStart` makes the temporary order with the account (`status: review`), confirm answers
+  `placed` without a gateway, or `payment` with the gateway's address when it is https (`?order=<id>` added; another
+  address gives `payment` without one). `mock.commerceOrders()` lists the orders, temporary ones too.
+- Errors are problem documents in the kernel's order: 401 `unauthorized` (anonymous where the policy needs a user,
+  or shop/buy when `anonymousBuy` is false), 403 `forbidden` (`noBuy`), 403 `insufficient_scope` (an API key without
+  `read` for reads or `edit` for changes), 422 `invalid` with `errors[]` (the operation's input schema, as
+  `expJsonSchemaValidator` words them: `/quantity: less than 1`, `/price: not allowed here`), then the operation's own:
+  401 `basket_token_invalid` (forged), 401 `basket_token_required` (a change without a token), 404 `basket_gone`
+  (expired or checked out), 404 `not_found` (no readable product at the node, a line of another basket, another
+  customer's or a temporary order), 409 `checkout_running`, 409 `basket_empty`, 409 `no_checkout`, 401
+  `sign_in_required` (`guestCheckout: false`).
+- Companies, price lists and quotes of the option `shop` are not part of the contract (B2B has no kernel PR) and do
+  nothing here.
+
 ## The shop (proposed kernel pieces)
 
 Exponential 6.0.15 has no shop in its API. The option `shop` adds the API proposed by `@exponentialcms/commerce`

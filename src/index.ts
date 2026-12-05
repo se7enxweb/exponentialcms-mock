@@ -24,6 +24,8 @@ export { ANONYMOUS_MUTATION_FIELDS, validateCollectedValue } from './collections
 export type { MockCollection, MockCollectionOptions, MockCollectionUserData, MockFieldError } from './collections.js';
 export { FORMS_SUPPORTED_DATATYPES, submissionSchema } from './forms.js';
 export type { MockFormFieldSpec, MockFormsOptions, MockFormsSettings } from './forms.js';
+export { COMMERCE_OPERATION_COUNT } from './commerce.js';
+export type { MockCommerceOptions, MockCommerceOrder, MockCommerceSettings } from './commerce.js';
 export { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA } from './shop.js';
 export type { MockCompany, MockCompanyRole, MockOrder, MockProduct, MockShippingMethod, MockShopOptions } from './shop.js';
 export { MockOAuthServer } from './oauth.js';
