@@ -47,6 +47,7 @@ export class Journal {
       data: input.data ?? {},
       seq: this.seq,
       sectionId: input.sectionId ?? null,
+      recipients: [...(input.recipients ?? [])],
     };
     this.list.push(event);
     // a ring buffer: the oldest events go first (a Last-Event-ID older than them replays what is left)

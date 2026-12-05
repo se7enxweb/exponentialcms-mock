@@ -60,7 +60,7 @@ export interface MockContext {
   /** The caller's address (X-Forwarded-For, else local): what limits of anonymous callers count by. */
   address: string;
   /** Appends an event to the journal (mutations). */
-  emit(event: Omit<MockEvent, 'id' | 'seq' | 'time'> & { time?: string }): void;
+  emit(event: Omit<MockEvent, 'id' | 'seq' | 'time' | 'recipients'> & { time?: string; recipients?: number[] }): void;
 }
 
 /** Content as the resolvers pass it: an object reached by a node, read in a language (and maybe a version). */

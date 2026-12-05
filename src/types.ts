@@ -244,4 +244,10 @@ export interface MockEvent {
   seq: number;
   /** The section of the content when it happened, for the rights of subscribers. */
   sectionId: number | null;
+  /**
+   * Recipient-only: the users (ids) who alone hear the event on /api/graphql/subscribe (a notification for them, the
+   * state of their own basket ...). Empty: everybody who may read the content. An anonymous subscriber never hears a
+   * recipient-only event, a key's user only when listed, and webhooks never carry one.
+   */
+  recipients: number[];
 }

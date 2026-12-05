@@ -1109,6 +1109,8 @@ export class MockServer {
   /** Whether a subscriber gets an event: its kind and filters, and the right to read the content now. */
   private subscriberHears(event: MockEvent, kinds: Set<string>, args: Record<string, unknown>, siteaccess: ResolvedSiteaccess, identity: Identity): boolean {
     if (!kinds.has(event.event) && !kinds.has(event.event.replace(/\./g, '_'))) return false;
+    // recipient-only: the listed users alone, never an anonymous subscriber
+    if (event.recipients.length > 0 && (identity.user.anonymous || !event.recipients.includes(identity.user.id))) return false;
     const classes = Array.isArray(args['classes']) ? args['classes'].map(String) : undefined;
     if (classes && (event.classIdentifier === null || !classes.includes(event.classIdentifier))) return false;
     const parentId = typeof args['parentId'] === 'number' ? args['parentId'] : undefined;
@@ -1278,7 +1280,7 @@ export class MockServer {
     deliver: async (target: string | WebhookHandler, options: DeliverOptions): Promise<WebhookDelivery[]> => {
       const kinds = new Set(options.kinds ?? KERNEL_KINDS.filter((k) => k !== 'clear'));
       const from = this.delivered.get(target) ?? 0;
-      const events = options.events ?? this.journal.after(from).filter((e) => kinds.has(e.event));
+      const events = options.events ?? this.journal.after(from).filter((e) => kinds.has(e.event) && e.recipients.length === 0);
       if (!options.events) this.delivered.set(target, this.journal.position);
       const out: WebhookDelivery[] = [];
       for (const event of events) out.push(await this.deliverOne(target, event, options));
@@ -1290,7 +1292,7 @@ export class MockServer {
       const event: MockEvent = {
         id: `${now.getTime()}000-${randomHex(4)}`, event: 'ping', time: now.toISOString(), objectId: null, remoteId: null, version: null, classIdentifier: null,
         name: null, language: null, languages: [], nodeIds: [], mainNodeId: null, parentNodeIds: [], oldParentNodeId: null, newParentNodeId: null,
-        mutation: null, migration: null, objectIds: [], data: {}, seq: 0, sectionId: null,
+        mutation: null, migration: null, objectIds: [], data: {}, seq: 0, sectionId: null, recipients: [],
       };
       return this.deliverOne(target, event, options);
     },

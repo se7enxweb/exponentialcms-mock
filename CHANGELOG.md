@@ -2,6 +2,8 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: recipient-only events: an event with `recipients` (user ids) reaches only the subscribers signed in as one of
+  those users on `/api/graphql/subscribe`, never an anonymous one, and no webhook carries it.
 - Added: `mock.forms.refuseNext` (field identifiers): the next `formsSubmit` refuses those fields with 422
   `unknown_field`, as the site does for a field hidden after an app read the form, so an app's handling of that
   answer can be tested end to end.

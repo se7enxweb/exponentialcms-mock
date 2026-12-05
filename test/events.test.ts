@@ -176,3 +176,37 @@ test('closeSubscriptions ends a stream; the client reconnects with Last-Event-ID
     await server.close();
   }
 });
+
+test('recipient-only events: only the listed users hear them; anonymous never; webhooks never carry them', async () => {
+  const mock = demoMock({ heartbeatSeconds: 0, anonymousSubscriptions: true, keys: [{ key: 'expk_ada', scopes: ['graphql:read'], userId: 14 }, { key: 'expk_bob', scopes: ['graphql:read'], userId: 15 }] });
+  const listen = (auth: ReturnType<typeof apiKey> | undefined, count: number) => {
+    const controller = new AbortController();
+    const got: string[] = [];
+    const done = (async () => {
+      const client = createClient({ url: BASE, fetch: mock.fetch, ...(auth ? { auth } : {}) });
+      for await (const event of client.subscribe<{ contentEvents: { mutation: string } }>('subscription { contentEvents(events: [mutation]) { mutation } }', undefined, { signal: controller.signal })) {
+        got.push(event.data.contentEvents.mutation);
+        if (got.length === count) controller.abort();
+      }
+    })();
+    return { got, done };
+  };
+  const ada = listen(apiKey('expk_ada'), 1);
+  const bob = listen(apiKey('expk_bob'), 2);
+  const anonymous = listen(undefined, 1);
+  while (mock.openSubscriptions < 3) await new Promise((r) => setTimeout(r, 2));
+  const private_ = mock.emitEvent({ event: 'mutation', mutation: 'forBob', recipients: [15] });
+  mock.emitEvent({ event: 'mutation', mutation: 'forEveryone' });
+  await Promise.all([ada.done, bob.done, anonymous.done]);
+  assert.deepEqual(ada.got, ['forEveryone']);
+  assert.deepEqual(bob.got, ['forBob', 'forEveryone']);
+  assert.deepEqual(anonymous.got, ['forEveryone']);
+  assert.deepEqual(private_.recipients, [15]);
+  const sent: string[] = [];
+  await mock.webhooks.deliver(async (request) => {
+    sent.push(await request.text());
+    return new Response(null, { status: 204 });
+  }, { secret: SECRET, kinds: ['mutation'] });
+  assert.equal(sent.length, 1);
+  assert.ok(sent.every((body) => !body.includes('forBob')), 'no recipient-only event in a webhook');
+});

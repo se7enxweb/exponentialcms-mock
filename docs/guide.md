@@ -394,6 +394,11 @@ of your own (a cache clear, a package's kind).
 `X-Forwarded-For` header) answer `429` with `SUBSCRIPTION_LIMIT`. An event whose answer cannot be written is left out,
 and the stream goes on with the next.
 
+An event can be recipient-only: `mock.emitEvent({ event: 'mutation', mutation: 'notify', recipients: [15] })` reaches
+the subscribers signed in as user 15 (an OAuth token or a key with that `userId`) and nobody else, never an anonymous
+subscriber, and no webhook carries it. That is the proposed kernel piece for per-user events (a notification, the state
+of the user's own basket); an app that streams them to a browser has to subscribe with that user's token, server-side.
+
 ## Limits and refusals
 
 - Every answer has the `X-RateLimit-*` headers, a refused one (401, 403, 400) too, and a refused request counts against
