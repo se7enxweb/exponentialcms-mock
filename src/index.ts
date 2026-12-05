@@ -22,6 +22,8 @@ export type { ClassFieldInfo, ClassInfo, FieldConstraints } from './classes.js';
 export { DEFAULT_SCHEMA } from './default-schema.js';
 export { ANONYMOUS_MUTATION_FIELDS, validateCollectedValue } from './collections.js';
 export type { MockCollection, MockCollectionOptions, MockCollectionUserData, MockFieldError } from './collections.js';
+export { FORMS_SUPPORTED_DATATYPES, submissionSchema } from './forms.js';
+export type { MockFormFieldSpec, MockFormsOptions, MockFormsSettings } from './forms.js';
 export { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA } from './shop.js';
 export type { MockCompany, MockCompanyRole, MockOrder, MockProduct, MockShippingMethod, MockShopOptions } from './shop.js';
 export { MockOAuthServer } from './oauth.js';

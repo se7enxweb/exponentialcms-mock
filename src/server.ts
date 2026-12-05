@@ -24,6 +24,7 @@ import {
   type OperationDefinitionNode,
 } from 'graphql';
 import { classesFromSummary, mergeClasses, type ClassInfo } from './classes.js';
+import { answerForms, formsSettings, handlesForms, problem, type MockFormsOptions, type MockFormsSettings } from './forms.js';
 import { ANONYMOUS_MUTATION_FIELDS, collectionResolvers, collectionsOf, type MockCollection, type MockCollectionOptions } from './collections.js';
 import { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA, offerQuoteIn, shopOrdersOf, shopResolvers, type MockOrder, type MockShopOptions } from './shop.js';
 import { TagCollector, canRead, readsSection, type MockContext, type ResolvedSiteaccess, type ResolverSettings } from './context.js';
@@ -122,6 +123,11 @@ export interface MockServerOptions {
   resolvers?: MockResolvers;
   /** Information collection (the proposed kernel piece submitCollection): anonymous data, user data, limits, captcha. */
   collections?: MockCollectionOptions;
+  /**
+   * The feature set forms of the API contract (REST below /api/content/v1/forms: formsDefinition, formsSubmit,
+   * formsSubmissions of @exponentialcms/api); off without it, as on a site without EnabledSetList[]=forms.
+   */
+  forms?: MockFormsOptions | true;
   /** The shop (the proposed kernel pieces of @exponentialcms/commerce): adds the shop types to the schema and answers them. */
   shop?: MockShopOptions;
   /**
@@ -317,6 +323,8 @@ export class MockServer {
   private readonly journal: Journal;
   private readonly keys: MockKey[];
   private readonly oauth: MockOAuthServer | undefined;
+  /** The settings of the feature set forms (option `forms`; undefined without it): a test may change hiddenFields. */
+  readonly forms: MockFormsSettings | undefined;
   /** The OpenID Connect provider of option `oidc` (undefined without it). */
   readonly oidc: MockOidcProvider | undefined;
   private readonly persisted = new Map<string, string>();
@@ -381,6 +389,7 @@ export class MockServer {
     this.keys = [...(options.keys ?? [])];
     this.oauth = options.oauth ? new MockOAuthServer(options.oauth, (key) => this.keys.push(key), this.now) : undefined;
     this.oidc = options.oidc ? new MockOidcProvider(options.oidc, this.now) : undefined;
+    this.forms = options.forms ? formsSettings(options.forms === true ? {} : options.forms) : undefined;
     for (const [name, query] of Object.entries(options.persistedQueries ?? {})) this.persist(query, name);
   }
 
@@ -454,6 +463,9 @@ export class MockServer {
     if (!endpoint && this.oidc && MockOidcProvider.handles(path)) {
       return this.finish(record, await this.oidc.handle(request, path));
     }
+    if (!endpoint && this.forms && handlesForms(path)) {
+      return this.finish(record, await this.contractForms(request, path, record));
+    }
     if (!endpoint) {
       return this.finish(record, this.json(404, { error: 'not_found' }));
     }
@@ -494,6 +506,41 @@ export class MockServer {
       return this.finish(record, await this.subscribe(request, params, siteaccess, identity, rate.headers));
     }
     return this.finish(record, await this.graphql(request, params, siteaccess, identity, rate.headers));
+  }
+
+  /** The feature set forms of the contract (src/forms.ts): the request's key or token, the rate limit, the body. */
+  private async contractForms(request: Request, path: string, record: MockRequestRecord): Promise<Response> {
+    const answer = (a: { status: number; body: unknown; headers: Record<string, string> }, extra: Record<string, string> = {}): Response =>
+      new Response(JSON.stringify(a.body), { status: a.status, headers: { ...a.headers, ...extra, 'X-Exponential-Schema': this.schemaHash } });
+    const siteaccess = this.siteaccessOf(request);
+    record.siteaccess = siteaccess.name;
+    const header = request.headers.get('authorization');
+    const token = header ? /^Bearer\s+(.+)$/i.exec(header.trim())?.[1]?.trim() : undefined;
+    let identity: Identity = { user: this.anonymousUser(), signedInBy: 'anonymous', key: undefined };
+    if (header) {
+      const key = token ? this.keys.find((k) => k.key === token) : undefined;
+      if (!key || (key.siteaccesses && !key.siteaccesses.includes(siteaccess.name))) return answer(problem(401, 'unauthorized', 'The API key or token is not valid.'));
+      const user = this.store.data.users.find((u) => u.id === (key.userId ?? 14)) ?? { id: key.userId ?? 14, login: 'admin', name: 'Administrator User' };
+      identity = { user, signedInBy: key.key.startsWith('expk_') ? 'apikey' : 'token', key };
+    }
+    record.user = { id: identity.user.id, signedInBy: identity.signedInBy };
+    const rate = this.countRate(request, identity);
+    if (rate.limited) {
+      return answer(problem(429, 'rate_limited', `Too many requests; try again in ${rate.reset} seconds.`), { ...rate.headers, 'Retry-After': String(rate.reset) });
+    }
+    let body: unknown;
+    if (request.method.toUpperCase() === 'POST') {
+      const text = await request.text();
+      record.body = text;
+      if (text.length > (this.options.maxBodyBytes ?? 1_048_576)) return answer(problem(413, 'bad_request', 'The body is too large.'), rate.headers);
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return answer(problem(400, 'bad_request', 'The body is not JSON.'), rate.headers);
+      }
+    }
+    const ctx = this.context(siteaccess, identity, randomHex(8), this.callerAddress(request, identity));
+    return answer(answerForms(ctx, this.forms as MockFormsSettings, this.options.collections ?? {}, { method: request.method, path, body }, identity.key), rate.headers);
   }
 
   // the parts of a request

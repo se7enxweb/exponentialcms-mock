@@ -2,6 +2,12 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: the feature set `forms` of the API contract (kernel PR #419), option `forms`: `formsDefinition` (the
+  collector fields graphql.ini does not hide, the JSON Schema of a submission, `anonymous`, `handling`,
+  `apiSubmittable`), `formsSubmit` (the kernel's order of refusals as problem documents: 404 `not_found`, 409
+  `not_api_submittable` when a required field is hidden, 401, 422 `invalid` with `errors[]` and never a value, 409
+  `already_submitted`, 403 for keys without `edit`, 429 `rate_limited`) and `formsSubmissions`, below
+  `/api/content/v1/forms/forms/{nodeId}`. `mock.forms.hiddenFields` can be changed in a test.
 - Added: an external OpenID Connect provider below `/oidc` (option `oidc`: `clients`, `users` with `sub`, `email`,
   `name`; issuer `<mock url>/oidc`): the discovery document, the JWKS (one RS256 key with a kid), a login form at
   `authorize` (scope `openid` required, PKCE S256 when a challenge is sent, a public client needs it), the code grant

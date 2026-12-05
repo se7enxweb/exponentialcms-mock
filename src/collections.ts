@@ -335,6 +335,43 @@ function collect(ctx: MockContext, args: Record<string, unknown>, options: MockC
   return remember({ status: 'COLLECTED', collectionId: ctx.user.anonymous ? null : collection.id, redirectUrl });
 }
 
+/**
+ * Stores a submission of the contract's forms.submit (src/forms.ts) in the same list as submitCollection, under the
+ * user data handling: `unique` with an earlier submission of the same signed-in user answers undefined (nothing
+ * stored), `overwrite` replaces its values. An anonymous caller has no identity to be unique by.
+ */
+export function storeSubmission(
+  ctx: MockContext,
+  contentId: number,
+  classIdentifier: string,
+  values: Record<string, string>,
+  handling: MockCollectionUserData,
+): MockCollection | undefined {
+  const state = stateOf(ctx.store);
+  const caller = callerOf(ctx);
+  const time = ctx.now.toISOString();
+  const existing = !ctx.user.anonymous && handling !== 'multiple' ? state.collections.find((c) => c.contentId === contentId && c.creator === caller) : undefined;
+  if (existing && handling === 'unique') return undefined;
+  if (existing) {
+    existing.values = { ...values };
+    existing.modified = time;
+    return { ...existing, values: { ...existing.values } };
+  }
+  const collection: MockCollection = { id: state.nextId++, contentId, classIdentifier, creator: caller, userId: ctx.user.id, values: { ...values }, created: time, modified: time };
+  state.collections.push(collection);
+  return { ...collection, values: { ...collection.values } };
+}
+
+/** The user data handling of a class (collect.ini CollectionUserData, or the setting per class). */
+export function userDataOf(options: MockCollectionOptions, classIdentifier: string): MockCollectionUserData {
+  return perClass(options.userData, classIdentifier, 'multiple');
+}
+
+/** Whether anonymous users may submit a form of the class (collect.ini CollectAnonymousData). */
+export function anonymousAllowed(options: MockCollectionOptions, classIdentifier: string): boolean {
+  return perClass(options.anonymous, classIdentifier, true);
+}
+
 /** The resolver of submitCollection with the given settings. */
 export function collectionResolvers(options: MockCollectionOptions = {}): Record<string, GraphQLFieldResolver<unknown, MockContext, Record<string, unknown>>> {
   return {

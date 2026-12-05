@@ -219,6 +219,38 @@ mock.collections(50); // [{ values: { sender_name: 'Ada', ... }, creator: 'ip:lo
   `test-captcha-pass`; pass `collections.verifyCaptcha` for your own.
 - To test code against a kernel without the piece, pass a schema without the mutation: the answer is `VALIDATION`.
 
+## Forms on the API contract (the feature set `forms`)
+
+The kernel's API contract has the feature set `forms` (se7enxweb/exponential#419; the operations `formsDefinition`,
+`formsSubmit` and `formsSubmissions` of @exponentialcms/api). The option `forms` answers them below
+`/api/content/v1/forms/forms/{nodeId}`, as a site with `[ApiOperationSettings] EnabledSetList[]=forms` does; without
+it they answer 404. Submissions land in the same list `mock.collections()` reads. `collections.anonymous` and
+`collections.userData` are collect.ini (CollectAnonymousData, CollectionUserData) for both.
+
+```ts
+const mock = createMockServer({
+  site: mockSite().content('feedback_form', { name: 'Contact' }), // object 50 at node 60
+  // a recipient address the site hides (graphql.ini HiddenFieldList[]): a site's exported schema never shows it
+  forms: { fields: { feedback_form: [{ identifier: 'recipient', type: 'ezemail' }] }, hiddenFields: ['feedback_form/recipient'] },
+});
+const api = createFormsApi({ baseUrl: 'https://www.example.com', fetch: mock.fetch }); // @exponentialcms/api
+const form = await api.formsDefinition({ nodeId: 60 }); // fields without recipient, apiSubmittable: true
+await api.formsSubmit({ nodeId: 60, values: { sender_name: 'Ada', subject: 'Hi', message: 'Hello', email: 'ada@example.com' } });
+mock.forms?.hiddenFields.push('*/email'); // a required field hidden: apiSubmittable false, formsSubmit 409
+```
+
+- The definition lists the collector fields that `hiddenFields` and `hiddenDatatypes` (default `ezuser`, `ezpassword`)
+  do not hide, with `supported` (ezstring, eztext, ezemail, ezinteger, ezfloat, ezboolean, ezoption) and the JSON
+  Schema of `values`. A required hidden field makes it `apiSubmittable: false`.
+- Errors are problem documents (`application/problem+json`, `code`): 404 `not_found` (no readable published form at
+  the node; a hidden one is not revealed), 409 `not_api_submittable`, 401 `unauthorized` (anonymous where
+  `collections.anonymous` is false), 422 `invalid` (a field the form does not have; or `errors[]` with `field` and the
+  datatype's message, never the value), 409 `already_submitted` (`unique`), 403 `forbidden` (a public read key, or a
+  key without the scope `edit`; an anonymous request without a key may submit), 429 `rate_limited` (the API's rate
+  limits, `rateLimit`).
+- `mailSent` is true when the form's collector type (`collectorTypes`, default `feedback` for `feedback_form`) is in
+  `sendEmail` (default `feedback`). The submissions list needs a user in `readers` (default the administrator, 14).
+
 ## The shop (proposed kernel pieces)
 
 Exponential 6.0.15 has no shop in its API. The option `shop` adds the API proposed by `@exponentialcms/commerce`

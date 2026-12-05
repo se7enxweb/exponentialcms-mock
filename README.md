@@ -76,6 +76,7 @@ await server.close();
 | `classesFromSchema(schema)`, `classesFromSummary(summary)` | the classes of a schema or a summary |
 | `MockApiError(code, message, extensions?)` | an error with a kernel code (and more extensions), for resolvers of yours |
 | `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a proposed kernel piece): what was stored, the datatype rules |
+| `mock.forms`, option `forms` | the feature set `forms` of the API contract (`formsDefinition`, `formsSubmit`, `formsSubmissions`): hidden fields, `apiSubmittable`, 409 `not_api_submittable` |
 | `shop` option, `mock.shopOrders()`, `mock.offerQuote(id, prices, validUntil)`, `SHOP_SCHEMA` | the shop (the API proposed by @exponentialcms/commerce): prices, baskets with tokens, checkout, orders scoped to the caller, companies, approval, quotes |
 | `oauth` option (`clients`, `users`, `scopes`, `accessTokenSeconds`, `codeSeconds`, `social`) | the site's OAuth 2 server for sign-in tests: the login form at `/oauth/authorize` (also `/<siteaccess>/oauth/authorize`), `POST /api/auth/v1/oauth/token` with the code grant (PKCE S256 required, codes single use) and rotating refresh tokens; like 6.0.15 no `token_type` and plain-text errors; its tokens are OAuth tokens of the user at the GraphQL endpoint. `social` (`{ google: 'editor' }`): the page `/user2fa/oauth/<provider>?RedirectURI=<path>` signs that user in to a site session (HttpOnly cookie) and goes on to the path, and the authorization view then answers with a code without its form. Two-step sign-in, consent and the providers' own pages stay on the real site |
 | `oidc` option (`clients`, `users`, `tokenSeconds`, `codeSeconds`), `mock.oidc.faultNextIdToken(kind)` | an external OpenID Connect provider for sign-in tests, issuer `<mock url>/oidc`: discovery, JWKS (RS256), a login form, the code grant with an RS256 id_token carrying the request's nonce, UserInfo, revocation. `faultNextIdToken('signature' \| 'nonce' \| 'audience' \| 'expired' \| 'issuer')` makes the next id_token wrong in that one way, for testing that an app refuses it |
@@ -85,7 +86,7 @@ Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `site
 `introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
 `persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
 `imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
-`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `shop`, `oauth`, `oidc`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
+`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `forms`, `shop`, `oauth`, `oidc`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
 `subscriptionIdleTimeout`, `maxSubscriptions` (200), `maxSubscriptionsPerUser` (5), `maxSubscriptionsPerAddress` (10),
 `maxBodyBytes` (1 MiB), `maxMultipartBytes` (32 MiB), `responseCache`, `responseCacheTtl`, and the memory bounds
 `maxRequests` (1000), `maxEvents` (10 000), `maxPersistedQueries` (1000), `maxCachedAnswers` (1000), `maxRateCounters`
