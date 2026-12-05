@@ -30,7 +30,7 @@ import { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA, offerQuoteIn, shopOrdersOf
 import { TagCollector, canRead, readsSection, type MockContext, type ResolvedSiteaccess, type ResolverSettings } from './context.js';
 import { DEFAULT_SCHEMA } from './default-schema.js';
 import { MockApiError, type ErrorEntry } from './errors.js';
-import { Journal, KERNEL_KINDS, seqOf, sseId, webhookRequest, type DeliverOptions, type EventInput, type WebhookDelivery, type WebhookHandler } from './journal.js';
+import { Journal, KERNEL_KINDS, seqOf, sseId, webhookRequest, type DeliverOptions, type EventInput, type NotificationCreated, type WebhookDelivery, type WebhookHandler } from './journal.js';
 import { introspectionField, makeWalk, queryComplexity, queryDepth, rootType } from './limits.js';
 import { attachResolvers, type MockResolvers } from './resolvers.js';
 import { SiteBuilder, mockSite } from './site.js';
@@ -1267,6 +1267,17 @@ export class MockServer {
   /** Adds an event to the journal: a cache clear (`{ event: 'clear', data: { scope: 'content' } }`) or a package's kind. */
   emitEvent(input: EventInput): MockEvent {
     return this.journal.append(input);
+  }
+
+  /**
+   * A notification stored for one user, as the set notifications notes it (se7enxweb/exponential#441): the event
+   * notification.created with the fields id, type, source and reference, heard by that user alone.
+   *
+   *   mock.notify(15, { id: 7, type: 'sandbox.test', source: 'shop', reference: 'order/42' });
+   */
+  notify(userId: number, notification: NotificationCreated): MockEvent {
+    const { id, type, source, reference } = notification;
+    return this.journal.append({ event: 'notification.created', data: { id, type, source, reference }, recipients: [userId] });
   }
 
   /**

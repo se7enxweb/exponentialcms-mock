@@ -2,6 +2,10 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: the kind `notification.created` (enum value `notification_created`) of the feature set notifications, as
+  se7enxweb/exponential#441 declares it: recipient-only, fields `id`, `type`, `source`, `reference`;
+  `mock.notify(userId, notification)` adds one. The recipient is never a field of the event, and an event of a
+  recipient kind without exactly one recipient is refused.
 - Added: recipient-only events: an event with `recipients` (user ids) reaches only the subscribers signed in as one of
   those users on `/api/graphql/subscribe`, never an anonymous one, and no webhook carries it.
 - Added: `mock.forms.refuseNext` (field identifiers): the next `formsSubmit` refuses those fields with 422

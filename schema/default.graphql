@@ -1132,6 +1132,9 @@ enum ContentEventKind {
   reveal
   mutation
   clear
+
+  "A notification stored for the subscriber (feature set notifications, se7enxweb/exponential#441): recipient-only, fields id, type, source, reference."
+  notification_created
 }
 
 "Something that happened to content (the event journal of the installation)."

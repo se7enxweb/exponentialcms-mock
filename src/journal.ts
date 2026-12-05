@@ -9,6 +9,21 @@ import type { MockEvent } from './types.js';
 /** The kinds of the kernel; `clear` reaches only a webhook or a subscription that names it. */
 export const KERNEL_KINDS = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation', 'clear'] as const;
 
+/**
+ * The kinds declared for one recipient (`'recipient' => true` in the kernel, se7enxweb/exponential#441): only that
+ * user hears such an event on /api/graphql/subscribe, never another user, an anonymous subscriber or a webhook. The
+ * recipient is no field of the event.
+ */
+export const RECIPIENT_KINDS: readonly string[] = ['notification.created'];
+
+/** The fields of a notification.created event, as the set notifications declares them. */
+export interface NotificationCreated {
+  id: number;
+  type: string;
+  source: string;
+  reference: string;
+}
+
 export type EventInput = Partial<Omit<MockEvent, 'seq'>> & { event: string };
 
 export class Journal {
@@ -23,6 +38,9 @@ export class Journal {
 
   /** Appends an event; the missing fields are empty, as for an event of a package. */
   append(input: EventInput): MockEvent {
+    if (RECIPIENT_KINDS.includes(input.event) && (input.recipients ?? []).length !== 1) {
+      throw new Error(`An event of the kind ${input.event} is for exactly one recipient (recipients: [userId])`);
+    }
     this.seq++;
     const time = this.now();
     const event: MockEvent = {
