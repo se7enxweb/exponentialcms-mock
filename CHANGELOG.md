@@ -2,6 +2,14 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: an external OpenID Connect provider below `/oidc` (option `oidc`: `clients`, `users` with `sub`, `email`,
+  `name`; issuer `<mock url>/oidc`): the discovery document, the JWKS (one RS256 key with a kid), a login form at
+  `authorize` (scope `openid` required, PKCE S256 when a challenge is sent, a public client needs it), the code grant
+  at `token` (client_secret_post or _basic, codes single use) with an RS256 id_token that carries `iss`, `aud`, `sub`,
+  `exp`, `iat`, `auth_time` and the request's `nonce`, `userinfo` and `revoke`. `mock.oidc.faultNextIdToken(kind)`
+  makes the next id_token wrong on purpose (`signature`: signed by a key the JWKS does not publish; `nonce`,
+  `audience`, `issuer`: another value; `expired`), so an app's refusal of each can be tested end to end;
+  `mock.oidc.issued` lists the tokens given out.
 - Added: social sign-in in the OAuth server of the mock (option `oauth.social`, provider key -> login): the page
   `/user2fa/oauth/<provider>?RedirectURI=<path>` of sevenx_authentication_2fa signs that user in to a site session
   and goes on to the path (paths of the site only); the authorization view answers a signed-in browser with a code

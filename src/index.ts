@@ -26,6 +26,8 @@ export { SHOP_ANONYMOUS_MUTATION_FIELDS, SHOP_SCHEMA } from './shop.js';
 export type { MockCompany, MockCompanyRole, MockOrder, MockProduct, MockShippingMethod, MockShopOptions } from './shop.js';
 export { MockOAuthServer } from './oauth.js';
 export type { MockOAuthClient, MockOAuthOptions, MockOAuthUser } from './oauth.js';
+export { MockOidcProvider, OIDC_PREFIX } from './oidc.js';
+export type { MockIdTokenFault, MockOidcClient, MockOidcOptions, MockOidcUser } from './oidc.js';
 export { ERROR_CODES, MockApiError } from './errors.js';
 export type { ErrorCode, ErrorEntry } from './errors.js';
 export { KERNEL_KINDS, webhookBody } from './journal.js';

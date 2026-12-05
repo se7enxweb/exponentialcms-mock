@@ -35,6 +35,7 @@ import { attachResolvers, type MockResolvers } from './resolvers.js';
 import { SiteBuilder, mockSite } from './site.js';
 import { MockStore } from './store.js';
 import { MockOAuthServer, type MockOAuthOptions } from './oauth.js';
+import { MockOidcProvider, type MockOidcOptions } from './oidc.js';
 import type { MockEvent, MockKey, MockSiteData, MockSiteaccess, MockUser } from './types.js';
 import { clone, isRecord, randomHex, sha256Hex } from './util.js';
 
@@ -129,6 +130,12 @@ export interface MockServerOptions {
    * signed-in user at the GraphQL endpoint. Default: off (both paths answer 404).
    */
   oauth?: MockOAuthOptions;
+  /**
+   * An external OpenID Connect provider below /oidc (issuer `<mock url>/oidc`): discovery, JWKS, a login form, the
+   * code grant with an RS256 id_token that carries the nonce, UserInfo, revocation. `mock.oidc.faultNextIdToken()`
+   * makes the next id_token wrong (signature, nonce, audience, expired, issuer). Default: off (404).
+   */
+  oidc?: MockOidcOptions;
   /** Seconds between SSE heartbeats (SubscriptionHeartbeat, default 15; 0: none). */
   heartbeatSeconds?: number;
   /** Seconds a stream stays open (SubscriptionMaxDuration, default 280; 0: until closed). */
@@ -310,6 +317,8 @@ export class MockServer {
   private readonly journal: Journal;
   private readonly keys: MockKey[];
   private readonly oauth: MockOAuthServer | undefined;
+  /** The OpenID Connect provider of option `oidc` (undefined without it). */
+  readonly oidc: MockOidcProvider | undefined;
   private readonly persisted = new Map<string, string>();
   private readonly apq = new Map<string, string>();
   private readonly rate = new Map<string, { count: number; resetAt: number }>();
@@ -371,6 +380,7 @@ export class MockServer {
     this.journal.listen(() => this.responseCache.clear());
     this.keys = [...(options.keys ?? [])];
     this.oauth = options.oauth ? new MockOAuthServer(options.oauth, (key) => this.keys.push(key), this.now) : undefined;
+    this.oidc = options.oidc ? new MockOidcProvider(options.oidc, this.now) : undefined;
     for (const [name, query] of Object.entries(options.persistedQueries ?? {})) this.persist(query, name);
   }
 
@@ -440,6 +450,9 @@ export class MockServer {
     }
     if (!endpoint && this.oauth && MockOAuthServer.handles(path)) {
       return this.finish(record, await this.oauth.handle(request, path));
+    }
+    if (!endpoint && this.oidc && MockOidcProvider.handles(path)) {
+      return this.finish(record, await this.oidc.handle(request, path));
     }
     if (!endpoint) {
       return this.finish(record, this.json(404, { error: 'not_found' }));
@@ -1346,6 +1359,7 @@ export class MockServer {
     this.keys.length = 0;
     this.keys.push(...(this.options.keys ?? []));
     this.oauth?.clear();
+    this.oidc?.clear();
     this.persisted.clear();
     for (const [name, query] of Object.entries(this.options.persistedQueries ?? {})) this.persist(query, name);
   }

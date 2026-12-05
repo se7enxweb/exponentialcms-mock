@@ -260,6 +260,29 @@ const mock = createMockServer({
   address, or `X-Forwarded-For` from a key with the scope `shop:proxy`, the proposed `trustedProxy` piece).
 - Without the option the schema has none of it (a kernel of today).
 
+## Sign-in with an external OpenID Connect provider
+
+The option `oidc` adds a provider such as Google or Keycloak below `/oidc` of the mock's address. Point an app's
+sign-in at the issuer `<mock url>/oidc`: it reads `/.well-known/openid-configuration`, sends the user to the login
+form at `authorize`, and gets an RS256 id_token with the nonce of its request from `token`.
+
+```ts
+const server = await startMockServer({
+  site: exampleSite(),
+  oidc: {
+    clients: [{ clientId: 'app', clientSecret: 'app-secret', redirectUris: ['http://127.0.0.1:3000/auth/oidc/callback'] }],
+    users: [{ login: 'ada', password: 'lovelace', sub: 'user-ada', email: 'ada@example.org' }],
+  },
+});
+// EXPONENTIAL_OIDC_ISSUER = `${server.url}/oidc`
+
+// an app must refuse each of these: the next id_token is signed by a key the JWKS does not publish, or carries another
+// nonce, audience or issuer, or has expired
+server.mock.oidc?.faultNextIdToken('signature');
+```
+
+`server.mock.oidc.issued` lists the id_tokens given out, each with the fault it was made with.
+
 ## Faults: testing retries and error handling
 
 ```ts
