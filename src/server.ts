@@ -466,7 +466,7 @@ export class MockServer {
       }
     }
     if (request.method === 'OPTIONS') {
-      return this.finish(record, new Response(null, { status: 204, headers: { Allow: 'GET, POST, OPTIONS' } }));
+      return this.finish(record, new Response(null, { status: 204, headers: { Allow: 'GET, POST, PUT, PATCH, DELETE, OPTIONS' } }));
     }
     if (!endpoint && this.oauth && MockOAuthServer.handles(path)) {
       return this.finish(record, await this.oauth.handle(request, path));

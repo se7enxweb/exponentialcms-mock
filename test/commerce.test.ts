@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_USERS, createMockServer, mockSite, type MockServer, type MockServerOptions } from '../src/index.js';
+import { DEFAULT_USERS, createMockServer, mockSite, startMockServer, type MockServer, type MockServerOptions } from '../src/index.js';
 import { BASE } from './helpers.js';
 
 const API = `${BASE}/api/content/v1/commerce`;
@@ -300,4 +300,23 @@ test('commerce: the catalogue of the option shop when the option commerce names 
   const listed = await call(mock, 'GET', '/products');
   assert.equal(((listed.json['items'] as { price: { incVat: number } }[])[0])?.price.incVat, 11.9);
   assert.equal(mock.commerce?.payment?.redirectUrl, 'https://pay.example.test/');
+});
+
+test('commerce over HTTP: PATCH and DELETE of the contract reach the mock through its socket', async () => {
+  const server = await startMockServer({ site: mockSite().article({ title: 'Mug' }), commerce: { products: { 50: { price: '10.00' } } } });
+  try {
+    const api = `${server.url}/api/content/v1/commerce`;
+    const json = { 'Content-Type': 'application/json' };
+    const token = ((await (await fetch(`${api}/basket`, { method: 'POST' })).json()) as { token: string }).token;
+    const added = (await (await fetch(`${api}/basket/lines`, { method: 'POST', headers: { ...json, ...basketOf(token) }, body: JSON.stringify({ nodeId: 60 }) })).json()) as { lines: Line[] };
+    const line = added.lines[0] as Line;
+    const patched = await fetch(`${api}/basket/lines/${line.id}`, { method: 'PATCH', headers: { ...json, ...basketOf(token) }, body: JSON.stringify({ quantity: 2 }) });
+    assert.equal(patched.status, 200);
+    assert.equal(((await patched.json()) as { lines: Line[] }).lines[0]?.count, 2);
+    const deleted = await fetch(`${api}/basket/lines/${line.id}`, { method: 'DELETE', headers: basketOf(token) });
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(((await deleted.json()) as { lines: Line[] }).lines, []);
+  } finally {
+    await server.close();
+  }
 });

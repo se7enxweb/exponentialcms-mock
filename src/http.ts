@@ -152,7 +152,8 @@ export async function startMockServer(options: StartMockServerOptions = {}): Pro
   };
 }
 
-const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
+// PATCH, PUT and DELETE: the REST operations of the API contract (commerceBasketUpdate, commerceBasketRemove ...)
+const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 /** The host of a listening address in a URL: a wildcard becomes the loopback, an IPv6 address gets brackets. */
 export function urlHost(host: string): string {

@@ -2,6 +2,8 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: the HTTP server of `startMockServer` takes PUT, PATCH and DELETE (the REST operations of the API contract,
+  `commerceBasketUpdate`, `commerceBasketRemove` ...); OPTIONS names them in `Allow`.
 - Added: the feature set `commerce` of the API contract (kernel PRs #420 and #422), option `commerce`: products and
   one product with prices and options, the basket of an anonymous client by a signed token in `X-Exponential-Basket`
   or of the signed-in user (a token sent along is merged and gone), add, update and remove lines, checkout start,
