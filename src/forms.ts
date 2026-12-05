@@ -54,6 +54,12 @@ export interface MockFormsOptions {
 export interface MockFormsSettings {
   hiddenFields: string[];
   hiddenDatatypes: string[];
+  /**
+   * Field identifiers the next formsSubmit refuses with 422 `unknown_field` (emptied by that submission): a field the
+   * site stopped offering between an app's read of the definition and the submission, so an app's handling of the
+   * answer can be tested end to end. Push to it in a test (mock.forms.refuseNext).
+   */
+  refuseNext: string[];
   fields: Record<string, MockFormFieldSpec[]>;
   collectorTypes: Record<string, string>;
   sendEmail: string[];
@@ -86,6 +92,7 @@ export function formsSettings(options: MockFormsOptions): MockFormsSettings {
   return {
     hiddenFields: [...(options.hiddenFields ?? [])],
     hiddenDatatypes: [...(options.hiddenDatatypes ?? ['ezuser', 'ezpassword'])],
+    refuseNext: [],
     fields: Object.fromEntries(Object.entries(options.fields ?? {}).map(([k, v]) => [k, v.map((f) => ({ ...f }))])),
     collectorTypes: { feedback_form: 'feedback', ...(options.collectorTypes ?? {}) },
     sendEmail: [...(options.sendEmail ?? ['feedback'])],
@@ -312,7 +319,9 @@ export function answerForms(
   // only the fields the definition offers (se7enxweb/exponential#419): a collector graphql.ini hides (a recipient
   // address) is refused like a field the form does not have, before anything is stored or mailed; the answer names
   // the fields, never a value
-  const unknown = Object.keys(values).filter((k) => !form.shown.some((f) => f.identifier === k));
+  // mock.forms.refuseNext: fields the site stopped offering since the app read the definition (one submission)
+  const refused = settings.refuseNext.splice(0);
+  const unknown = Object.keys(values).filter((k) => !form.shown.some((f) => f.identifier === k) || refused.includes(k));
   if (unknown.length > 0) {
     return problem(422, 'unknown_field', 'The submission has fields this form does not offer.', {
       errors: unknown.map((field) => ({ field, message: 'This form does not offer this field.' })),

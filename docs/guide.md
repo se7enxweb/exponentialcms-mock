@@ -237,6 +237,7 @@ const api = createFormsApi({ baseUrl: 'https://www.example.com', fetch: mock.fet
 const form = await api.formsDefinition({ nodeId: 60 }); // fields without recipient, apiSubmittable: true
 await api.formsSubmit({ nodeId: 60, values: { sender_name: 'Ada', subject: 'Hi', message: 'Hello', email: 'ada@example.com' } });
 mock.forms?.hiddenFields.push('*/email'); // a required field hidden: apiSubmittable false, formsSubmit 409
+mock.forms?.refuseNext.push('email'); // the next formsSubmit only: 422 unknown_field for email (a field hidden after the app read the form)
 ```
 
 - The definition lists the collector fields that `hiddenFields` and `hiddenDatatypes` (default `ezuser`, `ezpassword`)

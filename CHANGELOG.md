@@ -2,6 +2,9 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: `mock.forms.refuseNext` (field identifiers): the next `formsSubmit` refuses those fields with 422
+  `unknown_field`, as the site does for a field hidden after an app read the form, so an app's handling of that
+  answer can be tested end to end.
 - Updated: `formsSubmit` refuses a value for any field the definition does not offer, a collector graphql.ini hides
   (a recipient address) too, with 422 `unknown_field` and `errors[]` (`field`, `message`, never the value), before
   anything is stored or mailed, as the kernel does since se7enxweb/exponential#419 was fixed.

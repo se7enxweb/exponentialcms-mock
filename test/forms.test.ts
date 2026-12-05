@@ -108,6 +108,20 @@ test('forms.submit: refusals in the kernel order, never naming a value', async (
   assert.equal(mock.collections(50).length, 0, 'nothing stored');
 });
 
+test('forms: mock.forms.refuseNext makes the next formsSubmit refuse a field with 422 unknown_field, once', async () => {
+  const mock = formsMock({ forms: true });
+  mock.forms?.refuseNext.push('email');
+  const refused = await call(mock, 'POST', '/60/submissions', { values: VALID });
+  assert.equal(refused.status, 422);
+  assert.equal(refused.json['code'], 'unknown_field');
+  assert.deepEqual(refused.json['errors'], [{ field: 'email', message: 'This form does not offer this field.' }]);
+  assert.ok(!JSON.stringify(refused.json).includes('ada@example.com'), 'no value in the answer');
+  assert.equal(mock.collections(50).length, 0, 'nothing stored');
+  assert.deepEqual(mock.forms?.refuseNext, [], 'used once');
+  assert.equal((await call(mock, 'POST', '/60/submissions', { values: VALID })).status, 200);
+  assert.equal(mock.collections(50).length, 1);
+});
+
 test('forms: a required hidden field makes the form apiSubmittable false and formsSubmit 409 not_api_submittable', async () => {
   const mock = formsMock({ forms: { fields: { feedback_form: [{ identifier: 'recipient', type: 'ezemail', required: true }] }, hiddenFields: ['feedback_form/recipient'] } });
   const definition = await call(mock, 'GET', '/60');
