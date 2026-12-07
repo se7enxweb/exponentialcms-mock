@@ -6,17 +6,43 @@
 import { hmacHex, randomHex } from './util.js';
 import type { MockEvent } from './types.js';
 
-/** The kinds of the kernel; `clear` reaches only a webhook or a subscription that names it. */
+/**
+ * The kinds of the kernel; `clear` reaches only a webhook or a subscription that names it.
+ *
+ * @example
+ * ```ts
+ * import { KERNEL_KINDS } from '@exponentialcms/mock';
+ *
+ * const published = mock.events([...KERNEL_KINDS].filter((k) => k === 'publish'));
+ * ```
+ */
 export const KERNEL_KINDS = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation', 'clear'] as const;
 
 /**
  * The kinds declared for one recipient (`'recipient' => true` in the kernel, Exponential 6.0.15 or later): only that
  * user hears such an event on /api/graphql/subscribe, never another user, an anonymous subscriber or a webhook. The
  * recipient is no field of the event.
+ *
+ * @example
+ * ```ts
+ * import { RECIPIENT_KINDS } from '@exponentialcms/mock';
+ *
+ * console.log(RECIPIENT_KINDS); // ['notification.created']
+ * ```
  */
 export const RECIPIENT_KINDS: readonly string[] = ['notification.created'];
 
-/** The fields of a notification.created event, as the set notifications declares them. */
+/**
+ * The fields of a notification.created event, as the set notifications declares them.
+ *
+ * @example
+ * ```ts
+ * import type { NotificationCreated } from '@exponentialcms/mock';
+ *
+ * const notification: NotificationCreated = { id: 7, type: 'sandbox.test', source: 'shop', reference: 'order/42' };
+ * mock.notify(15, notification); // only user 15 hears it on /api/graphql/subscribe
+ * ```
+ */
 export interface NotificationCreated {
   id: number;
   type: string;
@@ -24,6 +50,17 @@ export interface NotificationCreated {
   reference: string;
 }
 
+/**
+ * An event to add to the journal (mock.emitEvent): its kind, and any field of MockEvent; the rest gets defaults.
+ *
+ * @example
+ * ```ts
+ * import type { EventInput } from '@exponentialcms/mock';
+ *
+ * const clear: EventInput = { event: 'clear', data: { scope: 'content' } };
+ * mock.emitEvent(clear);
+ * ```
+ */
 export type EventInput = Partial<Omit<MockEvent, 'seq'>> & { event: string };
 
 export class Journal {
@@ -108,9 +145,32 @@ export function seqOf(id: string | null): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-/** Handles a webhook request in a test: a route of your app (Web Request in, Response out). */
+/**
+ * Handles a webhook request in a test: a route of your app (Web Request in, Response out).
+ *
+ * @example
+ * ```ts
+ * import type { WebhookHandler } from '@exponentialcms/mock';
+ *
+ * const route: WebhookHandler = async (request) => new Response(request.headers.get('X-Exponential-Webhook') ? 'ok' : 'no', { status: 200 });
+ * await mock.webhooks.deliver(route, { secret: 'test-secret' });
+ * ```
+ */
 export type WebhookHandler = (request: Request) => Response | Promise<Response> | unknown;
 
+/**
+ * How mock.webhooks.deliver signs and sends: the end point's secret, which events, the end point's name, the attempt,
+ * a fetch, and a time or secret that make the request old or forged.
+ *
+ * @example
+ * ```ts
+ * import type { DeliverOptions } from '@exponentialcms/mock';
+ *
+ * const forged: DeliverOptions = { secret: 'test-secret', signWith: 'wrong-secret', kinds: ['publish'] };
+ * const [delivery] = await mock.webhooks.deliver(handleWebhook, forged);
+ * console.log(delivery?.status); // your route's 401
+ * ```
+ */
 export interface DeliverOptions {
   /** The signing secret of the end point. */
   secret: string;
@@ -130,6 +190,18 @@ export interface DeliverOptions {
   signWith?: string;
 }
 
+/**
+ * One webhook request the mock sent, with the target's answer: the event, the delivery id, the status and body, and
+ * the request as sent.
+ *
+ * @example
+ * ```ts
+ * import type { WebhookDelivery } from '@exponentialcms/mock';
+ *
+ * const deliveries: WebhookDelivery[] = await mock.webhooks.deliver(handleWebhook, { secret: 'test-secret' });
+ * console.log(deliveries.every((d) => d.ok));
+ * ```
+ */
 export interface WebhookDelivery {
   eventId: string;
   event: string;
@@ -146,6 +218,14 @@ export interface WebhookDelivery {
  * The body of a webhook request (Payload=event), byte for byte as the kernel writes it:
  *
  *   const body = webhookBody(mock.events(['publish'])[0], 'front', 'delivery-1', 1);
+ *
+ * @example
+ * ```ts
+ * import { webhookBody } from '@exponentialcms/mock';
+ *
+ * const [event] = mock.events(['publish']);
+ * if (event) console.log(webhookBody(event, 'front', 'delivery-1', 1));
+ * ```
  */
 export function webhookBody(event: MockEvent, webhook: string, delivery: string, attempt: number): string {
   const contentEvent: Record<string, unknown> = {

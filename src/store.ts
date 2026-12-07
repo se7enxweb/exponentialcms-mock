@@ -13,6 +13,16 @@ import { slugify } from './util.js';
  *
  *   mock.store.object(51)?.sectionId;          // 1
  *   mock.store.node(61)!.hidden = true;        // the next query sees it hidden
+ *
+ * @example
+ * ```ts
+ * import type { MockStore } from '@exponentialcms/mock';
+ *
+ * const store: MockStore = mock.store;
+ * console.log(store.object(51)?.sectionId);
+ * const node = store.node(61);
+ * if (node) node.hidden = true; // the next query sees it hidden
+ * ```
  */
 export class MockStore {
   readonly data: MockSiteData;

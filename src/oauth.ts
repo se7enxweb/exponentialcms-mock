@@ -16,7 +16,16 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { MockKey } from './types.js';
 
-/** An application registered with the site (Setup, oAuth admin). */
+/**
+ * An application registered with the site (Setup, oAuth admin).
+ *
+ * @example
+ * ```ts
+ * import type { MockOAuthClient } from '@exponentialcms/mock';
+ *
+ * const app: MockOAuthClient = { clientId: 'my-app', redirectUris: ['http://localhost:3000/callback'] };
+ * ```
+ */
 export interface MockOAuthClient {
   clientId: string;
   /** A confidential client's secret (a BFF); without one the client is public (PKCE only). */
@@ -25,7 +34,16 @@ export interface MockOAuthClient {
   redirectUris: string[];
 }
 
-/** A user who can sign in on the mock's login form. */
+/**
+ * A user who can sign in on the mock's login form.
+ *
+ * @example
+ * ```ts
+ * import type { MockOAuthUser } from '@exponentialcms/mock';
+ *
+ * const editor: MockOAuthUser = { login: 'editor', password: 'test-password', userId: 14 };
+ * ```
+ */
 export interface MockOAuthUser {
   login: string;
   password: string;
@@ -33,7 +51,21 @@ export interface MockOAuthUser {
   userId?: number;
 }
 
-/** The authorization server of the mock (option `oauth` of createMockServer). */
+/**
+ * The authorization server of the mock (option `oauth` of createMockServer).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockOAuthOptions } from '@exponentialcms/mock';
+ *
+ * const oauth: MockOAuthOptions = {
+ *   clients: [{ clientId: 'my-app', redirectUris: ['http://localhost:3000/callback'] }],
+ *   users: [{ login: 'editor', password: 'test-password' }],
+ *   social: { google: 'editor' },
+ * };
+ * const mock = createMockServer({ oauth });
+ * ```
+ */
 export interface MockOAuthOptions {
   clients: MockOAuthClient[];
   users: MockOAuthUser[];
@@ -86,7 +118,18 @@ function text(status: number, body: string): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=UTF-8', 'Cache-Control': 'no-store' } });
 }
 
-/** The authorization server: answers its own paths, `undefined` for every other one. */
+/**
+ * The authorization server: answers its own paths, `undefined` for every other one.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer } from '@exponentialcms/mock';
+ *
+ * const mock = createMockServer({ oauth: { clients: [{ clientId: 'my-app', redirectUris: ['http://localhost:3000/callback'] }], users: [{ login: 'editor', password: 'test-password' }] } });
+ * const form = await mock.fetch('https://www.example.com/oauth/authorize?client_id=my-app&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256');
+ * console.log(form.status); // 200, the login form
+ * ```
+ */
 export class MockOAuthServer {
   private readonly codes = new Map<string, PendingCode>();
   private readonly refreshTokens = new Map<string, Grant>();

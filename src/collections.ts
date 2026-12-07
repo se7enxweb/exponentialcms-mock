@@ -15,7 +15,17 @@ import { canRead, classOf, type MockContext } from './context.js';
 import { MockApiError } from './errors.js';
 import type { MockStore } from './store.js';
 
-/** The settings of information collection (collect.ini and the proposed piece's limits). */
+/**
+ * The settings of information collection (collect.ini and the proposed piece's limits).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite, type MockCollectionOptions } from '@exponentialcms/mock';
+ *
+ * const collections: MockCollectionOptions = { anonymous: true, userData: 'unique', perCaller: 5, windowSeconds: 600, redirects: { feedback_form: '/thanks' } };
+ * const mock = createMockServer({ site: mockSite().content('feedback_form', { name: 'Contact' }), collections });
+ * ```
+ */
 export interface MockCollectionOptions {
   /** CollectAnonymousData (default true); a class identifier => boolean map overrides it per class. */
   anonymous?: boolean | Record<string, boolean>;
@@ -40,9 +50,31 @@ export interface MockCollectionOptions {
   trustedProxies?: string[];
 }
 
+/**
+ * collect.ini CollectionUserData: whether a user submits a form many times (multiple), once (unique) or replaces the
+ * earlier submission (overwrite).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockCollectionUserData } from '@exponentialcms/mock';
+ *
+ * const once: MockCollectionUserData = 'unique'; // a second submission of the same user is refused
+ * const mock = createMockServer({ collections: { userData: { feedback_form: once } } });
+ * ```
+ */
 export type MockCollectionUserData = 'multiple' | 'unique' | 'overwrite';
 
-/** A stored collection, as a test reads it back with mock.collections(). */
+/**
+ * A stored collection, as a test reads it back with mock.collections().
+ *
+ * @example
+ * ```ts
+ * import type { MockCollection } from '@exponentialcms/mock';
+ *
+ * const stored: MockCollection[] = mock.collections(50);
+ * console.log(stored[0]?.values['email']);
+ * ```
+ */
 export interface MockCollection {
   id: number;
   contentId: number;
@@ -57,7 +89,18 @@ export interface MockCollection {
   modified: string;
 }
 
-/** A field error of a refused submission (extensions.fieldErrors). */
+/**
+ * A field error of a refused submission (extensions.fieldErrors).
+ *
+ * @example
+ * ```ts
+ * import { validateCollectedValue, type MockFieldError } from '@exponentialcms/mock';
+ *
+ * const email = mock.classes.find((c) => c.identifier === 'feedback_form')?.fields.find((f) => f.identifier === 'email');
+ * const error: MockFieldError | undefined = email ? validateCollectedValue(email, 'not an address') : undefined;
+ * console.log(error?.code); // INVALID_EMAIL
+ * ```
+ */
 export interface MockFieldError {
   field: string;
   code: string;
@@ -93,7 +136,16 @@ export function collectionsOf(store: MockStore): MockCollection[] {
   return stateOf(store).collections.map((c) => ({ ...c, values: { ...c.values } }));
 }
 
-/** The root fields of Mutation open to anonymous callers (anonymousMutationFields() of the proposed piece). */
+/**
+ * The root fields of Mutation open to anonymous callers (anonymousMutationFields() of the proposed piece).
+ *
+ * @example
+ * ```ts
+ * import { ANONYMOUS_MUTATION_FIELDS } from '@exponentialcms/mock';
+ *
+ * console.log(ANONYMOUS_MUTATION_FIELDS.has('submitCollection')); // true
+ * ```
+ */
 export const ANONYMOUS_MUTATION_FIELDS: ReadonlySet<string> = new Set(['submitCollection']);
 
 const CAPTCHA_DATATYPES = new Set(['hcaptcha', 'recaptcha']);
@@ -114,7 +166,17 @@ function fieldError(field: string, code: string, message: string): MockFieldErro
   return { field, code, message };
 }
 
-/** Validates one value by the collection rule of its datatype; undefined when it is valid. */
+/**
+ * Validates one value by the collection rule of its datatype; undefined when it is valid.
+ *
+ * @example
+ * ```ts
+ * import { validateCollectedValue } from '@exponentialcms/mock';
+ *
+ * const field = mock.classes.find((c) => c.identifier === 'feedback_form')?.fields.find((f) => f.identifier === 'sender_name');
+ * if (field) console.log(validateCollectedValue(field, '')?.code); // REQUIRED
+ * ```
+ */
 export function validateCollectedValue(field: ClassFieldInfo, value: string | undefined): MockFieldError | undefined {
   const id = field.identifier;
   const text = value ?? '';

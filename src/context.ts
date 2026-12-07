@@ -45,7 +45,19 @@ export class TagCollector {
   }
 }
 
-/** The context of one request. */
+/**
+ * The context of one request.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockContext, type MockResolvers } from '@exponentialcms/mock';
+ *
+ * const resolvers: MockResolvers = {
+ *   Query: { whoAmI: (_source: unknown, _args: Record<string, unknown>, context: MockContext) => context.user.login },
+ * };
+ * const mock = createMockServer({ schema: 'type Query { whoAmI: String }', resolvers });
+ * ```
+ */
 export interface MockContext {
   store: MockStore;
   settings: ResolverSettings;
@@ -63,7 +75,19 @@ export interface MockContext {
   emit(event: Omit<MockEvent, 'id' | 'seq' | 'time' | 'recipients'> & { time?: string; recipients?: number[] }): void;
 }
 
-/** Content as the resolvers pass it: an object reached by a node, read in a language (and maybe a version). */
+/**
+ * Content as the resolvers pass it: an object reached by a node, read in a language (and maybe a version).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type ContentRef, type MockResolvers } from '@exponentialcms/mock';
+ *
+ * const resolvers: MockResolvers = {
+ *   ArticleContent: { readingTime: (source) => ((source as ContentRef).objectId % 5) + 1 },
+ * };
+ * const mock = createMockServer({ resolvers });
+ * ```
+ */
 export interface ContentRef {
   readonly __content: true;
   objectId: number;

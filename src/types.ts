@@ -3,12 +3,32 @@
  * are kept in a form per datatype (see values.ts); the fixture builder and the generator write them.
  */
 
+/**
+ * A content language of the site: its code (eng-GB) and name.
+ *
+ * @example
+ * ```ts
+ * import type { MockLanguage } from '@exponentialcms/mock';
+ *
+ * const languages: MockLanguage[] = mock.store.data.languages; // [{ code: 'eng-GB', name: 'English (United Kingdom)' }]
+ * ```
+ */
 export interface MockLanguage {
   /** eng-GB, ger-DE ... */
   code: string;
   name: string;
 }
 
+/**
+ * A section of the site: its id, identifier and name, and whether anonymous users may read its content.
+ *
+ * @example
+ * ```ts
+ * import type { MockSection } from '@exponentialcms/mock';
+ *
+ * const members: MockSection = { id: 7, identifier: 'members', name: 'Members', anonymousRead: false };
+ * ```
+ */
 export interface MockSection {
   id: number;
   identifier: string;
@@ -17,6 +37,16 @@ export interface MockSection {
   anonymousRead?: boolean;
 }
 
+/**
+ * An object state group and its states (the first is the default).
+ *
+ * @example
+ * ```ts
+ * import type { MockStateGroup } from '@exponentialcms/mock';
+ *
+ * const review: MockStateGroup = { identifier: 'review', states: ['draft', 'approved', 'rejected'] };
+ * ```
+ */
 export interface MockStateGroup {
   /** The group identifier (review); groups starting with `ez` are the kernel's and are not set by setObjectStates. */
   identifier: string;
@@ -24,6 +54,16 @@ export interface MockStateGroup {
   states: string[];
 }
 
+/**
+ * A user of the site: its id, login and name, and what it may read and change.
+ *
+ * @example
+ * ```ts
+ * import type { MockUser } from '@exponentialcms/mock';
+ *
+ * const reader: MockUser = { id: 15, login: 'reader', name: 'Reader', canWrite: false, sections: [1] };
+ * ```
+ */
 export interface MockUser {
   id: number;
   login: string | null;
@@ -38,6 +78,18 @@ export interface MockUser {
   sections?: number[];
 }
 
+/**
+ * One translation of a version: the object's name in that language and its field values.
+ *
+ * @example
+ * ```ts
+ * import type { MockTranslation } from '@exponentialcms/mock';
+ *
+ * const object = mock.store.object(51);
+ * const german: MockTranslation | undefined = object ? mock.store.translation(object, 'ger-DE') : undefined;
+ * console.log(german?.name, german?.fields['title']);
+ * ```
+ */
 export interface MockTranslation {
   /** The name of the object in this translation. */
   name: string;
@@ -45,6 +97,17 @@ export interface MockTranslation {
   fields: Record<string, unknown>;
 }
 
+/**
+ * A version of an object: its number, status, language, creator, time and translations.
+ *
+ * @example
+ * ```ts
+ * import type { MockVersion } from '@exponentialcms/mock';
+ *
+ * const object = mock.store.object(51);
+ * const drafts: MockVersion[] = object?.versions.filter((v) => v.status === 'draft') ?? [];
+ * ```
+ */
 export interface MockVersion {
   version: number;
   status: 'draft' | 'published' | 'archived';
@@ -58,6 +121,17 @@ export interface MockVersion {
   parentNodeId?: number;
 }
 
+/**
+ * A content object: ids, class, section, owner, languages, publication times, versions, states and trash information.
+ *
+ * @example
+ * ```ts
+ * import type { MockObject } from '@exponentialcms/mock';
+ *
+ * const object: MockObject | undefined = mock.store.objectByRemoteId('harbour');
+ * console.log(object?.classIdentifier, object?.currentVersion, object?.states);
+ * ```
+ */
 export interface MockObject {
   id: number;
   remoteId: string;
@@ -79,6 +153,17 @@ export interface MockObject {
   trash: { parentNodeId: number; nodeId: number; remoteId: string } | null;
 }
 
+/**
+ * A location (node) of the tree: its ids, parent, object, priority, visibility, child sorting and URL alias part.
+ *
+ * @example
+ * ```ts
+ * import type { MockNode } from '@exponentialcms/mock';
+ *
+ * const children: MockNode[] = mock.store.childNodes(2);
+ * console.log(children.map((n) => n.segment)); // the URL alias parts below the root
+ * ```
+ */
 export interface MockNode {
   id: number;
   remoteId: string;
@@ -95,12 +180,31 @@ export interface MockNode {
   segment: string;
 }
 
-/** An external address of rich text links (an entry of the kernel's table ezurl): `<link url_id="id">` names it. */
+/**
+ * An external address of rich text links (an entry of the kernel's table ezurl): `<link url_id="id">` names it.
+ *
+ * @example
+ * ```ts
+ * import type { MockUrl } from '@exponentialcms/mock';
+ *
+ * const urls: MockUrl[] = mock.store.data.urls ?? [];
+ * ```
+ */
 export interface MockUrl {
   id: number;
   url: string;
 }
 
+/**
+ * A tag (eztags): keyword, parent, remote id, the tag it is a synonym of, and translations.
+ *
+ * @example
+ * ```ts
+ * import type { MockTag } from '@exponentialcms/mock';
+ *
+ * const travel: MockTag = { id: 1, keyword: 'travel', parentId: 0, remoteId: 'tag-travel', mainTagId: 0, translations: { 'ger-DE': 'Reisen' } };
+ * ```
+ */
 export interface MockTag {
   id: number;
   keyword: string;
@@ -115,7 +219,19 @@ export interface MockTag {
   modified?: string;
 }
 
-/** The content of a mock site. */
+/**
+ * The content of a mock site.
+ *
+ * @example
+ * ```ts
+ * import { writeFile } from 'node:fs/promises';
+ * import { createMockServer, exampleSite, type MockSiteData } from '@exponentialcms/mock';
+ *
+ * const data: MockSiteData = exampleSite().build();
+ * await writeFile('site.json', JSON.stringify(data)); // a fixture file
+ * const mock = createMockServer({ site: data });
+ * ```
+ */
 export interface MockSiteData {
   languages: MockLanguage[];
   sections: MockSection[];
@@ -132,7 +248,16 @@ export interface MockSiteData {
   layoutRules?: MockLayoutRule[];
 }
 
-/** A block of a layout zone (explayouts_block), with its parameters, its collection and the blocks in it. */
+/**
+ * A block of a layout zone (explayouts_block), with its parameters, its collection and the blocks in it.
+ *
+ * @example
+ * ```ts
+ * import type { MockLayoutBlock } from '@exponentialcms/mock';
+ *
+ * const stories: MockLayoutBlock = { id: 3, definition: 'list', viewType: 'grid', collection: { type: 'manual', nodeIds: [61, 62] } };
+ * ```
+ */
 export interface MockLayoutBlock {
   id: number;
   /** The block definition: list, title, html, two_columns ... */
@@ -155,6 +280,13 @@ export interface MockLayoutBlock {
 /**
  * A zone of a layout; with both linkedLayoutId and linkedZone it shows the blocks of the zone at the end of that link
  * chain (normally a zone of a shared layout) instead of its own.
+ *
+ * @example
+ * ```ts
+ * import type { MockLayoutZone } from '@exponentialcms/mock';
+ *
+ * const header: MockLayoutZone = { identifier: 'header', linkedLayoutId: 2, linkedZone: 'header' };
+ * ```
  */
 export interface MockLayoutZone {
   identifier: string;
@@ -163,7 +295,17 @@ export interface MockLayoutZone {
   blocks?: MockLayoutBlock[];
 }
 
-/** A published layout (explayouts_layout). */
+/**
+ * A published layout (explayouts_layout).
+ *
+ * @example
+ * ```ts
+ * import { mockSite, type MockLayout } from '@exponentialcms/mock';
+ *
+ * const home: MockLayout = { id: 29, identifier: 'home', zones: [{ identifier: 'main', blocks: [{ id: 1, definition: 'title', parameters: { title: 'Welcome' } }] }] };
+ * const site = mockSite().layout(home, ['']);
+ * ```
+ */
 export interface MockLayout {
   id: number;
   identifier: string;
@@ -182,6 +324,13 @@ export interface MockLayout {
 /**
  * A rule that gives a page a layout: the URL alias of the page ('' is the front page), and with subtree also every page
  * below it. The most specific rule wins: an exact one before a subtree one, a longer alias before a shorter one.
+ *
+ * @example
+ * ```ts
+ * import type { MockLayoutRule } from '@exponentialcms/mock';
+ *
+ * const newsSection: MockLayoutRule = { urlAlias: 'news', subtree: true, layoutId: 30 };
+ * ```
  */
 export interface MockLayoutRule {
   urlAlias: string;
@@ -189,7 +338,17 @@ export interface MockLayoutRule {
   layoutId: number;
 }
 
-/** A siteaccess of the mock: what X-Siteaccess names. */
+/**
+ * A siteaccess of the mock: what X-Siteaccess names.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, exampleSite, type MockSiteaccess } from '@exponentialcms/mock';
+ *
+ * const siteaccesses: MockSiteaccess[] = [{ name: 'eng' }, { name: 'ger', languages: ['ger-DE', 'eng-GB'] }];
+ * const mock = createMockServer({ site: exampleSite(), siteaccesses }); // X-Siteaccess: ger
+ * ```
+ */
 export interface MockSiteaccess {
   name: string;
   /** Its languages, the first preferred (default: the first language of the site). */
@@ -204,7 +363,21 @@ export interface MockSiteaccess {
   mutations?: boolean;
 }
 
-/** An API key or an OAuth token the mock accepts in `Authorization: Bearer ...`. */
+/**
+ * An API key or an OAuth token the mock accepts in `Authorization: Bearer ...`.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockKey } from '@exponentialcms/mock';
+ *
+ * const keys: MockKey[] = [
+ *   { key: 'expk_test_write', scopes: ['graphql:read', 'graphql:write'] },
+ *   { key: 'expk_test_public', public: true },
+ *   { key: 'oauth-token-of-user-15', userId: 15 },
+ * ];
+ * const mock = createMockServer({ keys });
+ * ```
+ */
 export interface MockKey {
   /** The token: expk_... is a personal API key (signedInBy apikey); anything else an OAuth token (token). */
   key: string;
@@ -218,7 +391,17 @@ export interface MockKey {
   userId?: number;
 }
 
-/** An event of the journal, as webhooks and subscriptions carry it. */
+/**
+ * An event of the journal, as webhooks and subscriptions carry it.
+ *
+ * @example
+ * ```ts
+ * import type { MockEvent } from '@exponentialcms/mock';
+ *
+ * const published: MockEvent[] = mock.events(['publish']);
+ * mock.assertEvents([{ event: 'publish', objectId: 51 }]);
+ * ```
+ */
 export interface MockEvent {
   id: string;
   event: string;

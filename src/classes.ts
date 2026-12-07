@@ -8,6 +8,18 @@
 import { isInterfaceType, isObjectType, type GraphQLSchema } from 'graphql';
 import { isRecord } from './util.js';
 
+/**
+ * A field (class attribute) of a content class: its identifier, schema field name, datatype, flags, options and
+ * constraints.
+ *
+ * @example
+ * ```ts
+ * import type { ClassFieldInfo } from '@exponentialcms/mock';
+ *
+ * const title: ClassFieldInfo | undefined = mock.classes.find((c) => c.identifier === 'article')?.fields.find((f) => f.identifier === 'title');
+ * console.log(title?.datatype, title?.required); // ezstring true
+ * ```
+ */
 export interface ClassFieldInfo {
   /** The attribute identifier (what a mutation's FieldInput names). */
   identifier: string;
@@ -28,7 +40,17 @@ export interface ClassFieldInfo {
   constraints: FieldConstraints;
 }
 
-/** Proposed kernel piece: the limits of a field's value (ContentClassField.constraints). */
+/**
+ * Proposed kernel piece: the limits of a field's value (ContentClassField.constraints).
+ *
+ * @example
+ * ```ts
+ * import type { FieldConstraints } from '@exponentialcms/mock';
+ *
+ * const constraints: FieldConstraints | undefined = mock.classes.find((c) => c.identifier === 'feedback_form')?.fields[0]?.constraints;
+ * console.log(constraints?.maxLength);
+ * ```
+ */
 export interface FieldConstraints {
   /** The most characters (ezstring), or null. */
   maxLength: number | null;
@@ -46,6 +68,17 @@ export function noConstraints(): FieldConstraints {
   return { maxLength: null, minValue: null, maxValue: null, multiple: false, defaultValue: null };
 }
 
+/**
+ * A content class as the mock knows it: its id, identifier, schema type, name and fields.
+ *
+ * @example
+ * ```ts
+ * import type { ClassInfo } from '@exponentialcms/mock';
+ *
+ * const article: ClassInfo | undefined = mock.classes.find((c) => c.identifier === 'article');
+ * console.log(article?.typeName, article?.fields.length);
+ * ```
+ */
 export interface ClassInfo {
   /** The class id (the cache tag ct<id>). */
   id: number;
@@ -92,6 +125,15 @@ function parseDescription(text: string | null | undefined): { name: string; desc
  * The classes of a schema, read from the descriptions of its types and fields:
  *
  *   const classes = classesFromSchema(buildSchema(sdl));  // [{ identifier: 'folder', fields: [{ identifier: 'name', fieldName: 'name_field', ... }] }]
+ *
+ * @example
+ * ```ts
+ * import { buildSchema } from 'graphql';
+ * import { classesFromSchema, DEFAULT_SCHEMA } from '@exponentialcms/mock';
+ *
+ * const classes = classesFromSchema(buildSchema(DEFAULT_SCHEMA));
+ * console.log(classes.map((c) => c.identifier)); // ['folder', 'article', 'image', 'user', 'feedback_form', ...]
+ * ```
  */
 export function classesFromSchema(schema: GraphQLSchema): ClassInfo[] {
   const shared = contentInterfaceFields(schema);
@@ -181,6 +223,14 @@ function constraintsOf(value: unknown): FieldConstraints {
  * `exp:graphql:schema --format=summary` (`{ classes: [{ identifier, type, fields: [{ attribute, field, ... }] }] }`):
  *
  *   const { classes, schemaHash } = classesFromSummary(JSON.parse(await readFile('summary.json', 'utf8')));
+ *
+ * @example
+ * ```ts
+ * import { readFile } from 'node:fs/promises';
+ * import { classesFromSummary } from '@exponentialcms/mock';
+ *
+ * const { classes, schemaHash } = classesFromSummary(JSON.parse(await readFile('summary.json', 'utf8')));
+ * ```
  */
 export function classesFromSummary(input: unknown): { classes: ClassInfo[]; schemaHash: string | undefined } {
   const root = isRecord(input) && isRecord(input['data']) ? input['data'] : input;

@@ -23,7 +23,16 @@ import { canRead, type MockContext } from './context.js';
 import { MockApiError } from './errors.js';
 import type { MockStore } from './store.js';
 
-/** A product: content of the site with a price (an ezprice and/or an ezmultiprice field, in the shop's terms). */
+/**
+ * A product: content of the site with a price (an ezprice and/or an ezmultiprice field, in the shop's terms).
+ *
+ * @example
+ * ```ts
+ * import type { MockProduct } from '@exponentialcms/mock';
+ *
+ * const shirt: MockProduct = { price: '100.00', vatIncluded: false, prices: { USD: '110.00' }, options: [{ attribute: 'size', id: 1, value: 'XL', additional: '5.00' }] };
+ * ```
+ */
 export interface MockProduct {
   /** The name shown in the basket (default: the content's name). */
   name?: string;
@@ -41,7 +50,16 @@ export interface MockProduct {
   options?: { attribute: string; id: number; value: string; additional: string }[];
 }
 
-/** A shipping method. */
+/**
+ * A shipping method.
+ *
+ * @example
+ * ```ts
+ * import type { MockShippingMethod } from '@exponentialcms/mock';
+ *
+ * const dhl: MockShippingMethod = { id: 'dhl', name: 'DHL', cost: { EUR: '4.90' }, vatPercent: 19, freeFrom: { EUR: '50.00' } };
+ * ```
+ */
 export interface MockShippingMethod {
   id: string;
   name: string;
@@ -54,9 +72,29 @@ export interface MockShippingMethod {
   freeFrom?: Record<string, string>;
 }
 
+/**
+ * The role of a member of a company account in the GraphQL shop proposal: a buyer, an approver of orders above the
+ * limit, or an administrator.
+ *
+ * @example
+ * ```ts
+ * import type { MockCompanyRole } from '@exponentialcms/mock';
+ *
+ * const role: MockCompanyRole = 'APPROVER';
+ * ```
+ */
 export type MockCompanyRole = 'BUYER' | 'APPROVER' | 'ADMIN';
 
-/** A company account (a user group with company data). */
+/**
+ * A company account (a user group with company data).
+ *
+ * @example
+ * ```ts
+ * import type { MockCompany } from '@exponentialcms/mock';
+ *
+ * const acme: MockCompany = { id: 1, name: 'ACME', members: [{ userId: 30, role: 'BUYER' }, { userId: 31, role: 'APPROVER' }], approvalLimit: { EUR: '1000.00' } };
+ * ```
+ */
 export interface MockCompany {
   id: number;
   name: string;
@@ -68,7 +106,21 @@ export interface MockCompany {
   priceList?: string;
 }
 
-/** The shop's settings. */
+/**
+ * The shop's settings.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite, type MockShopOptions } from '@exponentialcms/mock';
+ *
+ * const shop: MockShopOptions = {
+ *   products: { 100: { price: '100.00' } },
+ *   vatRules: [{ country: '*', vatPercent: 19 }, { country: 'AT', vatPercent: 20 }],
+ *   shipping: [{ id: 'dhl', name: 'DHL', cost: { EUR: '4.90' }, vatPercent: 19 }],
+ * };
+ * const mock = createMockServer({ site: mockSite().article({ id: 100, title: 'Shirt' }), shop });
+ * ```
+ */
 export interface MockShopOptions {
   /** Products by content id. */
   products?: Record<number, MockProduct>;
@@ -98,7 +150,17 @@ export interface MockShopOptions {
   basketsPerMinute?: number;
 }
 
-/** A stored order, as a test reads it back. */
+/**
+ * A stored order, as a test reads it back.
+ *
+ * @example
+ * ```ts
+ * import type { MockOrder } from '@exponentialcms/mock';
+ *
+ * const orders: MockOrder[] = mock.shopOrders();
+ * console.log(orders[0]?.status, orders[0]?.totalGross);
+ * ```
+ */
 export interface MockOrder {
   id: number;
   orderNr: number;
@@ -177,7 +239,16 @@ function stateOf(store: MockStore): ShopState {
   return state;
 }
 
-/** The root fields of Mutation the shop opens to anonymous callers (anonymousMutationFields()). */
+/**
+ * The root fields of Mutation the shop opens to anonymous callers (anonymousMutationFields()).
+ *
+ * @example
+ * ```ts
+ * import { SHOP_ANONYMOUS_MUTATION_FIELDS } from '@exponentialcms/mock';
+ *
+ * console.log(SHOP_ANONYMOUS_MUTATION_FIELDS.has('basketCreate')); // true
+ * ```
+ */
 export const SHOP_ANONYMOUS_MUTATION_FIELDS: ReadonlySet<string> = new Set([
   'basketCreate',
   'basketAddItem',
@@ -941,7 +1012,17 @@ export function offerQuoteIn(store: MockStore, id: number, prices: Record<number
   quote.validUntil = validUntil;
 }
 
-/** The SDL of the shop pieces, added to the schema by the server option `shop`. */
+/**
+ * The SDL of the shop pieces, added to the schema by the server option `shop`.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_SCHEMA, SHOP_SCHEMA } from '@exponentialcms/mock';
+ *
+ * // the option shop adds these types; a schema of your own can carry them too
+ * const sdl = `${DEFAULT_SCHEMA}\n${SHOP_SCHEMA}`;
+ * ```
+ */
 export const SHOP_SCHEMA = `
 "An amount of money: exact, in the minor unit of its currency (cents)."
 type Money {

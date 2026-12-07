@@ -39,10 +39,31 @@ import type { MockEvent, MockNode, MockObject, MockTag } from './types.js';
 import { cursorOf, isRecord, positionOf } from './util.js';
 import { valueText, type StoredFile, type StoredImage } from './values.js';
 
-/** A resolver of yours: (source, args, context, info), as graphql-js calls it. */
+/**
+ * A resolver of yours: (source, args, context, info), as graphql-js calls it.
+ *
+ * @example
+ * ```ts
+ * import { MockApiError, type MockResolver } from '@exponentialcms/mock';
+ *
+ * const forbidden: MockResolver = () => {
+ *   throw new MockApiError('FORBIDDEN', 'Not for you.');
+ * };
+ * ```
+ */
 export type MockResolver = GraphQLFieldResolver<unknown, MockContext, Record<string, unknown>>;
 
-/** Resolvers of yours, by type and field: they win over the mock's (root fields of extensions, a field of a class). */
+/**
+ * Resolvers of yours, by type and field: they win over the mock's (root fields of extensions, a field of a class).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockResolvers } from '@exponentialcms/mock';
+ *
+ * const resolvers: MockResolvers = { Query: { greeting: (_source, _args, context) => `Hello, ${context.user.name}` } };
+ * const mock = createMockServer({ schema: 'type Query { greeting: String }', resolvers });
+ * ```
+ */
 export type MockResolvers = Record<string, Record<string, MockResolver>>;
 
 type Args = Record<string, unknown>;

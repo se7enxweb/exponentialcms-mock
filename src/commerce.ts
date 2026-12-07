@@ -47,7 +47,22 @@ import { canRead, classOf, type MockContext } from './context.js';
 import type { MockProduct } from './shop.js';
 import type { MockKey, MockNode, MockObject } from './types.js';
 
-/** The settings of the feature set commerce. */
+/**
+ * The settings of the feature set commerce.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite, type MockCommerceOptions } from '@exponentialcms/mock';
+ *
+ * const commerce: MockCommerceOptions = {
+ *   products: { 51: { price: '100.00' } },
+ *   shipping: { cost: '4.90', vatPercent: 19 },
+ *   payment: { redirectUrl: 'https://pay.example.test/session' },
+ *   guestCheckout: true,
+ * };
+ * const mock = createMockServer({ site: mockSite().folder({ name: 'Shop' }, (shop) => shop.article({ title: 'Mug' })), commerce });
+ * ```
+ */
 export interface MockCommerceOptions {
   /** Products by content id (default: the products of the option `shop`). */
   products?: Record<number, MockProduct>;
@@ -76,7 +91,18 @@ export interface MockCommerceOptions {
   sessionTimeout?: number;
 }
 
-/** An order the set stored, as a test reads it back (mock.commerceOrders()). */
+/**
+ * An order the set stored, as a test reads it back (mock.commerceOrders()).
+ *
+ * @example
+ * ```ts
+ * import type { MockCommerceOrder } from '@exponentialcms/mock';
+ *
+ * const orders: MockCommerceOrder[] = mock.commerceOrders();
+ * const waiting = orders.find((o) => o.temporary);
+ * if (waiting) mock.completeCommercePayment(waiting.id); // the payment gateway's callback
+ * ```
+ */
 export interface MockCommerceOrder {
   id: number;
   orderNr: number;
@@ -206,7 +232,18 @@ function stateOf(ctx: MockContext): State {
   return state;
 }
 
-/** The settings in use: the option `commerce`, with the option `shop`'s catalogue where it names none. */
+/**
+ * The settings in use: the option `commerce`, with the option `shop`'s catalogue where it names none.
+ *
+ * @example
+ * ```ts
+ * import type { MockCommerceSettings } from '@exponentialcms/mock';
+ *
+ * const settings: MockCommerceSettings | undefined = mock.commerce;
+ * settings?.noBuy.push(15); // user 15 may no longer buy: 403 forbidden
+ * if (settings) settings.guestCheckout = false; // an anonymous checkout: 401 sign_in_required
+ * ```
+ */
 export interface MockCommerceSettings {
   products: Record<number, MockProduct>;
   currency: string;
@@ -931,7 +968,16 @@ const OPERATIONS: Operation[] = [
   { method: 'DELETE', path: /^\/wishlist\/items\/([^/]+)$/, params: ['itemId'], policy: 'user', scope: 'edit', input: { itemId: ID }, required: ['itemId'], run: wishlistRemove },
 ];
 
-/** The operations of the set, by their contract ids (for the documentation and the tests). */
+/**
+ * The operations of the set, by their contract ids (for the documentation and the tests).
+ *
+ * @example
+ * ```ts
+ * import { COMMERCE_OPERATION_COUNT } from '@exponentialcms/mock';
+ *
+ * console.log(COMMERCE_OPERATION_COUNT); // 15
+ * ```
+ */
 export const COMMERCE_OPERATION_COUNT = OPERATIONS.length;
 
 /**

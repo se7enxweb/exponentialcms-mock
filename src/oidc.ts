@@ -19,7 +19,16 @@
 
 import { createHash, createSign, generateKeyPairSync, randomBytes, timingSafeEqual, type KeyObject } from 'node:crypto';
 
-/** A user who can sign in at the provider. */
+/**
+ * A user who can sign in at the provider.
+ *
+ * @example
+ * ```ts
+ * import type { MockOidcUser } from '@exponentialcms/mock';
+ *
+ * const ada: MockOidcUser = { login: 'ada', password: 'test-password', sub: 'user-1', email: 'ada@example.com' };
+ * ```
+ */
 export interface MockOidcUser {
   login: string;
   password: string;
@@ -29,7 +38,16 @@ export interface MockOidcUser {
   name?: string;
 }
 
-/** An application registered with the provider. */
+/**
+ * An application registered with the provider.
+ *
+ * @example
+ * ```ts
+ * import type { MockOidcClient } from '@exponentialcms/mock';
+ *
+ * const app: MockOidcClient = { clientId: 'my-app', clientSecret: 'test-secret', redirectUris: ['http://localhost:3000/callback'] };
+ * ```
+ */
 export interface MockOidcClient {
   clientId: string;
   /** A confidential client's secret; without one the client is public (PKCE only). */
@@ -38,7 +56,21 @@ export interface MockOidcClient {
   redirectUris: string[];
 }
 
-/** The provider (option `oidc` of createMockServer). */
+/**
+ * The provider (option `oidc` of createMockServer).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockOidcOptions } from '@exponentialcms/mock';
+ *
+ * const oidc: MockOidcOptions = {
+ *   clients: [{ clientId: 'my-app', redirectUris: ['http://localhost:3000/callback'] }],
+ *   users: [{ login: 'ada', password: 'test-password', sub: 'user-1' }],
+ *   tokenSeconds: 300,
+ * };
+ * const mock = createMockServer({ oidc }); // issuer https://www.example.com/oidc
+ * ```
+ */
 export interface MockOidcOptions {
   clients: MockOidcClient[];
   users: MockOidcUser[];
@@ -48,7 +80,17 @@ export interface MockOidcOptions {
   codeSeconds?: number;
 }
 
-/** What {@link MockOidcProvider.faultNextIdToken} makes wrong in the next id_token. */
+/**
+ * What {@link MockOidcProvider.faultNextIdToken} makes wrong in the next id_token.
+ *
+ * @example
+ * ```ts
+ * import type { MockIdTokenFault } from '@exponentialcms/mock';
+ *
+ * const fault: MockIdTokenFault = 'nonce';
+ * mock.oidc?.faultNextIdToken(fault); // the app must refuse the next id_token
+ * ```
+ */
 export type MockIdTokenFault = 'signature' | 'nonce' | 'audience' | 'expired' | 'issuer';
 
 interface PendingCode {
@@ -61,7 +103,16 @@ interface PendingCode {
   expiresAt: number;
 }
 
-/** The path prefix of the provider; the issuer is the mock's origin plus this. */
+/**
+ * The path prefix of the provider; the issuer is the mock's origin plus this.
+ *
+ * @example
+ * ```ts
+ * import { OIDC_PREFIX } from '@exponentialcms/mock';
+ *
+ * const issuer = `https://www.example.com${OIDC_PREFIX}`; // https://www.example.com/oidc
+ * ```
+ */
 export const OIDC_PREFIX = '/oidc';
 const PATH = /^\/oidc\/(\.well-known\/openid-configuration|jwks|authorize|token|userinfo|revoke)$/;
 
@@ -87,7 +138,18 @@ function b64(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-/** The OpenID Connect provider of the mock: answers its own paths below /oidc. */
+/**
+ * The OpenID Connect provider of the mock: answers its own paths below /oidc.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer } from '@exponentialcms/mock';
+ *
+ * const mock = createMockServer({ oidc: { clients: [{ clientId: 'my-app', redirectUris: ['http://localhost:3000/callback'] }], users: [{ login: 'ada', password: 'test-password', sub: 'user-1' }] } });
+ * const discovery = await mock.fetch('https://www.example.com/oidc/.well-known/openid-configuration');
+ * mock.oidc?.faultNextIdToken('signature');
+ * ```
+ */
 export class MockOidcProvider {
   /** The kid of the provider's signing key, as the JWKS publishes it. */
   readonly kid = `mock-${randomBytes(6).toString('hex')}`;

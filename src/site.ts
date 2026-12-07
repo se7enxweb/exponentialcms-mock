@@ -11,7 +11,16 @@
 import type { MockLanguage, MockLayout, MockNode, MockObject, MockSection, MockSiteData, MockStateGroup, MockTag, MockUser } from './types.js';
 import { isoTime } from './util.js';
 
-/** The names of common content languages. */
+/**
+ * The names of common content languages.
+ *
+ * @example
+ * ```ts
+ * import { LANGUAGE_NAMES } from '@exponentialcms/mock';
+ *
+ * console.log(LANGUAGE_NAMES['ger-DE']); // German
+ * ```
+ */
 export const LANGUAGE_NAMES: Record<string, string> = {
   'eng-GB': 'English (United Kingdom)',
   'eng-US': 'English (American)',
@@ -27,6 +36,17 @@ export const LANGUAGE_NAMES: Record<string, string> = {
   'qlo-ZZ': 'Lorem Ipsum',
 };
 
+/**
+ * The sections of a fresh installation (standard, users, media, restricted); anonymous users read standard and media
+ * only.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_SECTIONS, mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite({ sections: [...DEFAULT_SECTIONS, { id: 7, identifier: 'members', name: 'Members', anonymousRead: false }] });
+ * ```
+ */
 export const DEFAULT_SECTIONS: MockSection[] = [
   { id: 1, identifier: 'standard', name: 'Standard' },
   { id: 2, identifier: 'users', name: 'Users', anonymousRead: false },
@@ -34,11 +54,31 @@ export const DEFAULT_SECTIONS: MockSection[] = [
   { id: 6, identifier: 'restricted', name: 'Restricted', anonymousRead: false },
 ];
 
+/**
+ * The object state groups of the mock's site: the kernel's lock group and a review group.
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_STATE_GROUPS, mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite({ stateGroups: [...DEFAULT_STATE_GROUPS, { identifier: 'publishing', states: ['open', 'closed'] }] });
+ * ```
+ */
 export const DEFAULT_STATE_GROUPS: MockStateGroup[] = [
   { identifier: 'ez_lock', states: ['not_locked', 'locked'] },
   { identifier: 'review', states: ['draft', 'approved', 'rejected'] },
 ];
 
+/**
+ * The users of a fresh installation: the anonymous user (10) and the administrator (14).
+ *
+ * @example
+ * ```ts
+ * import { DEFAULT_USERS, mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite({ users: [...DEFAULT_USERS, { id: 15, login: 'editor', name: 'Editor', sections: [1, 3] }] });
+ * ```
+ */
 export const DEFAULT_USERS: MockUser[] = [
   { id: 10, login: null, name: 'Anonymous User', anonymous: true, canWrite: false },
   { id: 14, login: 'admin', name: 'Administrator User' },
@@ -54,6 +94,14 @@ const META_KEYS = new Set([
  * What a content of the builder takes: its fields by attribute identifier (or field name), friendly values allowed
  * (a string for rich text, plain or HTML; a file name or `{ fileName, width, height, alt }` for an image; a remote id
  * or an object id for a relation), and these keys of the object and its location.
+ *
+ * @example
+ * ```ts
+ * import { mockSite, type ContentInput } from '@exponentialcms/mock';
+ *
+ * const story: ContentInput = { title: 'Hello', intro: '<p>The first story.</p>', nodeId: 100, states: { review: 'approved' } };
+ * const site = mockSite().article(story);
+ * ```
  */
 export interface ContentInput {
   /** The object id (default: the next free one, from 50). */
@@ -90,8 +138,30 @@ export interface ContentInput {
   [field: string]: unknown;
 }
 
+/**
+ * Adds the children of a content: called with a builder below its location.
+ *
+ * @example
+ * ```ts
+ * import { mockSite, type ChildrenCallback } from '@exponentialcms/mock';
+ *
+ * const stories: ChildrenCallback = (news) => news.article({ title: 'One' }).article({ title: 'Two' });
+ * const site = mockSite().folder({ name: 'News' }, stories);
+ * ```
+ */
 export type ChildrenCallback = (builder: ContentBuilder) => unknown;
 
+/**
+ * The options of mockSite: languages, the root folder, sections, state groups, users and the first publication time.
+ *
+ * @example
+ * ```ts
+ * import { mockSite, type MockSiteOptions } from '@exponentialcms/mock';
+ *
+ * const options: MockSiteOptions = { languages: ['eng-GB', 'ger-DE'], rootName: 'Start', start: '2026-03-01T08:00:00Z' };
+ * const site = mockSite(options);
+ * ```
+ */
 export interface MockSiteOptions {
   /** Content languages: codes (eng-GB) or { code, name }; the first is the main one (default eng-GB). */
   languages?: (string | MockLanguage)[];
@@ -115,7 +185,20 @@ interface BuildState {
   language: string;
 }
 
-/** Adds content below one location. */
+/**
+ * Adds content below one location.
+ *
+ * @example
+ * ```ts
+ * import { mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite().folder({ name: 'Media' }, (media) =>
+ *   media
+ *     .image({ name: 'Harbour', remoteId: 'harbour', image: { fileName: 'harbour.jpg', width: 1600, height: 900 } })
+ *     .content('file', { name: 'Price list' }),
+ * );
+ * ```
+ */
 export class ContentBuilder {
   constructor(
     protected readonly state: BuildState,
@@ -202,7 +285,19 @@ export class ContentBuilder {
   }
 }
 
-/** The whole site: content below the root, and tags. */
+/**
+ * The whole site: content below the root, and tags.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite()
+ *   .tag('travel')
+ *   .layout({ id: 29, identifier: 'home', zones: [{ identifier: 'main', blocks: [{ id: 1, definition: 'title', parameters: { title: 'Welcome' } }] }] }, ['']);
+ * const mock = createMockServer({ site: site.build() });
+ * ```
+ */
 export class SiteBuilder extends ContentBuilder {
   /** A tag (eztags): its keyword, and optionally its id, parent and remote id. */
   tag(keyword: string, options: { id?: number; parentId?: number; remoteId?: string; mainTagId?: number; translations?: Record<string, string> } = {}): this {
@@ -251,6 +346,13 @@ export class SiteBuilder extends ContentBuilder {
  * main) and "Section" (30, News and every page below it: a linked header, a dynamic list).
  *
  *   const mock = createMockServer({ site: exampleSite() });
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, exampleSite } from '@exponentialcms/mock';
+ *
+ * const mock = createMockServer({ site: exampleSite() });
+ * ```
  */
 export function exampleSite(): SiteBuilder {
   return exampleContent()
@@ -330,6 +432,16 @@ function exampleContent(): SiteBuilder {
  * Starts a site: the top node 1 and the root folder (object 1 at node 2); add content with its methods:
  *
  *   const site = mockSite({ languages: ['eng-GB', 'ger-DE'] }).folder({ name: 'News' }, (news) => news.article({ title: 'Hello' }));
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite } from '@exponentialcms/mock';
+ *
+ * const site = mockSite({ languages: ['eng-GB', 'ger-DE'] }).folder({ name: 'News' }, (news) =>
+ *   news.article({ title: 'Hello', translations: { 'ger-DE': { title: 'Hallo' } } }),
+ * );
+ * const mock = createMockServer({ site });
+ * ```
  */
 export function mockSite(options: MockSiteOptions = {}): SiteBuilder {
   const languages = (options.languages ?? ['eng-GB']).map((l) => (typeof l === 'string' ? { code: l, name: LANGUAGE_NAMES[l] ?? l } : l));

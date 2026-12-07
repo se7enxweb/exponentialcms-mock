@@ -41,6 +41,18 @@ import { MockOidcProvider, type MockOidcOptions } from './oidc.js';
 import type { MockEvent, MockKey, MockSiteData, MockSiteaccess, MockUser } from './types.js';
 import { clone, isRecord, randomHex, sha256Hex } from './util.js';
 
+/**
+ * The query limits of the site's graphql.ini (MaxDepth, MaxComplexity, DefaultListLimit, MaxListLimit,
+ * MaxQueryLength), checked before a query runs.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockLimits } from '@exponentialcms/mock';
+ *
+ * const limits: MockLimits = { maxDepth: 6, maxComplexity: 200, maxListLimit: 50 };
+ * const mock = createMockServer({ limits }); // deeper queries answer DEPTH_LIMIT
+ * ```
+ */
 export interface MockLimits {
   /** MaxDepth (12). */
   maxDepth?: number;
@@ -54,6 +66,18 @@ export interface MockLimits {
   maxQueryLength?: number;
 }
 
+/**
+ * The API's rate limits per window: signed-in users and keys, anonymous addresses and public read keys each have
+ * their own; every answer carries X-RateLimit-* headers.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockRateLimits } from '@exponentialcms/mock';
+ *
+ * const rateLimit: MockRateLimits = { anonymous: 2, windowSeconds: 60 };
+ * const mock = createMockServer({ rateLimit }); // the third anonymous request in a minute answers 429 RATE_LIMITED
+ * ```
+ */
 export interface MockRateLimits {
   /** Requests of a signed-in user or key per window (600). */
   limit?: number;
@@ -65,6 +89,24 @@ export interface MockRateLimits {
   windowSeconds?: number;
 }
 
+/**
+ * The options of createMockServer (and startMockServer); every one is optional, each default is the one a fresh
+ * Exponential site has.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, exampleSite, type MockServerOptions } from '@exponentialcms/mock';
+ *
+ * const options: MockServerOptions = {
+ *   site: exampleSite(),
+ *   keys: [{ key: 'expk_test', scopes: ['graphql:read', 'graphql:write'] }],
+ *   introspection: 'enabled',
+ *   rateLimit: false,
+ *   forms: true,
+ * };
+ * const mock = createMockServer(options);
+ * ```
+ */
 export interface MockServerOptions {
   /** The schema (SDL) of the site: default the compact schema of the package (schema/default.graphql). */
   schema?: string;
@@ -182,7 +224,17 @@ interface CachedAnswer {
   storedAt: number;
 }
 
-/** A request the mock received, with its answer, for assertions. */
+/**
+ * A request the mock received, with its answer, for assertions.
+ *
+ * @example
+ * ```ts
+ * import type { MockRequestRecord } from '@exponentialcms/mock';
+ *
+ * const last: MockRequestRecord | undefined = mock.lastRequest;
+ * console.log(last?.status, last?.operationName, last?.cacheTags);
+ * ```
+ */
 export interface MockRequestRecord {
   method: string;
   url: string;
@@ -207,7 +259,18 @@ export interface MockRequestRecord {
   siteaccess: string | undefined;
 }
 
-/** What a request may be matched by in the assertions: every given property must hold. */
+/**
+ * What a request may be matched by in the assertions: every given property must hold.
+ *
+ * @example
+ * ```ts
+ * import type { RequestMatch } from '@exponentialcms/mock';
+ *
+ * const newsQuery: RequestMatch = { query: /urlAlias/, method: 'POST', status: 200 };
+ * mock.assertRequested(newsQuery, 1);
+ * mock.assertNotRequested({ path: '/api/graphql/subscribe' });
+ * ```
+ */
 export interface RequestMatch {
   operationName?: string;
   /** A part of the query text, or a pattern. */
@@ -220,6 +283,17 @@ export interface RequestMatch {
   persistedId?: string;
 }
 
+/**
+ * Which requests a fault of `mock.faults` answers, and how many of them.
+ *
+ * @example
+ * ```ts
+ * import type { FaultOptions } from '@exponentialcms/mock';
+ *
+ * const twice: FaultOptions = { times: 2, endpoint: 'graphql' };
+ * mock.faults.serverError({ ...twice, status: 503 }); // two 503s, then the real answer
+ * ```
+ */
 export interface FaultOptions {
   /** How many requests the fault answers (default 1; Infinity: until cleared). */
   times?: number;
@@ -314,6 +388,24 @@ interface Stream {
   close(complete: boolean): void;
 }
 
+/**
+ * The mock of one Exponential site's GraphQL API, made by createMockServer: `fetch` and `handle(request)` answer like
+ * a site, and the request log, the journal, faults, webhooks and the store are there for the test's assertions.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, exampleSite, type MockServer } from '@exponentialcms/mock';
+ *
+ * const server: MockServer = createMockServer({ site: exampleSite() });
+ * const answer = await server.fetch('https://www.example.com/api/graphql', {
+ *   method: 'POST',
+ *   headers: { 'Content-Type': 'application/json' },
+ *   body: JSON.stringify({ query: '{ node(urlAlias: "news") { name } }' }),
+ * });
+ * console.log(answer.headers.get('X-Exponential-Cache-Tags'), server.requests.length); // ..., 1
+ * server.reset(); // the site as it was built, no requests, no events
+ * ```
+ */
 export class MockServer {
   /** The executable schema the mock answers with. */
   readonly schema: GraphQLSchema;
@@ -1542,6 +1634,20 @@ export function setPath(target: Record<string, unknown>, path: string, value: un
  *
  *   const mock = createMockServer({ site: mockSite().folder({ name: 'News' }), keys: [{ key: 'expk_test', scopes: ['graphql:read', 'graphql:write'] }] });
  *   const client = createClient({ url: 'https://www.example.com', fetch: mock.fetch, auth: apiKey('expk_test') });
+ *
+ * @example
+ * ```ts
+ * import { createClient } from '@exponentialcms/client';
+ * import { createMockServer, mockSite } from '@exponentialcms/mock';
+ *
+ * const mock = createMockServer({
+ *   site: mockSite().folder({ name: 'News' }, (news) => news.article({ title: 'Hello' })),
+ *   keys: [{ key: 'expk_test', scopes: ['graphql:read', 'graphql:write'] }],
+ * });
+ * const client = createClient({ url: 'https://www.example.com', fetch: mock.fetch });
+ * const data = await client.request<{ node: { name: string } }>('{ node(urlAlias: "news") { name } }');
+ * console.log(data.node.name); // News
+ * ```
  */
 export function createMockServer(options: MockServerOptions = {}): MockServer {
   return new MockServer(options);

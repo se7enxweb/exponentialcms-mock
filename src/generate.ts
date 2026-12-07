@@ -12,6 +12,18 @@ import type { MockNode, MockObject, MockSiteData, MockTag } from './types.js';
 import { xmlFromHtml } from './richtext.js';
 import { isoTime, seededRandom, slugify } from './util.js';
 
+/**
+ * The options of generateContent: the seed, how many objects per class, languages, which classes, the first
+ * publication time and the site's options.
+ *
+ * @example
+ * ```ts
+ * import { generateContent, type GenerateOptions } from '@exponentialcms/mock';
+ *
+ * const options: GenerateOptions = { seed: 7, perClass: 5, languages: ['eng-GB', 'ger-DE'], classes: ['folder', 'article'] };
+ * const site = generateContent({ contentClasses: [] }, options);
+ * ```
+ */
 export interface GenerateOptions {
   /** The seed of the random values (default 1). */
   seed?: number;
@@ -143,6 +155,17 @@ function generateValue(field: ClassFieldInfo, random: Random, n: number, base: n
  * field, and translations when more than one language is given:
  *
  *   const site = generateContent(summary, { seed: 7, perClass: 3, languages: ['eng-GB', 'ger-DE'] });
+ *
+ * @example
+ * ```ts
+ * import { readFile } from 'node:fs/promises';
+ * import { createMockServer, generateContent } from '@exponentialcms/mock';
+ *
+ * // exp:graphql:schema --format=summary of your site, and its exported SDL
+ * const summary: unknown = JSON.parse(await readFile('summary.json', 'utf8'));
+ * const schema = await readFile('schema.graphql', 'utf8');
+ * const mock = createMockServer({ schema, classes: summary, site: generateContent(summary, { seed: 7, perClass: 3 }) });
+ * ```
  */
 export function generateContent(summary: unknown, options: GenerateOptions = {}): MockSiteData {
   const { classes } = classesFromSummary(summary);

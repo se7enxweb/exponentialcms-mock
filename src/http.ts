@@ -11,6 +11,19 @@ import type { ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { MockServer, type MockServerOptions } from './server.js';
 
+/**
+ * The options of startMockServer: those of createMockServer, plus the port, the address to listen on (127.0.0.1 by
+ * default) and a mock you made already.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, startMockServer, type StartMockServerOptions } from '@exponentialcms/mock';
+ *
+ * const options: StartMockServerOptions = { port: 4010, host: '127.0.0.1', mock: createMockServer() };
+ * const server = await startMockServer(options);
+ * await server.close();
+ * ```
+ */
 export interface StartMockServerOptions extends MockServerOptions {
   /** The port (default 0: a free one). */
   port?: number;
@@ -20,6 +33,18 @@ export interface StartMockServerOptions extends MockServerOptions {
   mock?: MockServer;
 }
 
+/**
+ * A mock listening over HTTP, as startMockServer answers it: its address, its port, the mock itself and `close()`.
+ *
+ * @example
+ * ```ts
+ * import { startMockServer, type RunningMockServer } from '@exponentialcms/mock';
+ *
+ * const server: RunningMockServer = await startMockServer();
+ * console.log(server.url, server.port, server.mock.requests.length);
+ * await server.close();
+ * ```
+ */
 export interface RunningMockServer {
   /** The mock: requests, events, faults, reset(), webhooks. */
   mock: MockServer;
@@ -35,6 +60,21 @@ export interface RunningMockServer {
  *
  *   const server = await startMockServer({ port: 4010, site: mockSite().folder({ name: 'News' }) });
  *   const client = createClient({ url: server.url });
+ *
+ * @example
+ * ```ts
+ * import { exampleSite, startMockServer } from '@exponentialcms/mock';
+ *
+ * const server = await startMockServer({ port: 0, site: exampleSite() });
+ * // give server.url to the app under test (EXPONENTIAL_URL=http://127.0.0.1:<port>)
+ * const answer = await fetch(`${server.url}/api/graphql`, {
+ *   method: 'POST',
+ *   headers: { 'Content-Type': 'application/json' },
+ *   body: JSON.stringify({ query: '{ __typename }' }),
+ * });
+ * console.log(answer.status); // 200
+ * await server.close();
+ * ```
  */
 export async function startMockServer(options: StartMockServerOptions = {}): Promise<RunningMockServer> {
   const http = await import('node:http');

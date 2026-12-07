@@ -24,7 +24,17 @@ import { anonymousAllowed, collectionsOf, storeSubmission, userDataOf, validateC
 import type { ClassFieldInfo } from './classes.js';
 import type { MockKey } from './types.js';
 
-/** A collector field a class has besides those the schema shows (a field graphql.ini hides is not in the site's exported schema). */
+/**
+ * A collector field a class has besides those the schema shows (a field graphql.ini hides is not in the site's exported schema).
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, type MockFormFieldSpec } from '@exponentialcms/mock';
+ *
+ * const recipient: MockFormFieldSpec = { identifier: 'recipient', type: 'ezemail' };
+ * const mock = createMockServer({ forms: { fields: { feedback_form: [recipient] }, hiddenFields: ['feedback_form/recipient'] } });
+ * ```
+ */
 export interface MockFormFieldSpec {
   identifier: string;
   name?: string;
@@ -35,7 +45,17 @@ export interface MockFormFieldSpec {
   choices?: { id: number; value: string }[];
 }
 
-/** The settings of the feature set forms. */
+/**
+ * The settings of the feature set forms.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, mockSite, type MockFormsOptions } from '@exponentialcms/mock';
+ *
+ * const forms: MockFormsOptions = { hiddenFields: ['feedback_form/recipient'], sendEmail: ['feedback'], readers: [14] };
+ * const mock = createMockServer({ site: mockSite().content('feedback_form', { name: 'Contact' }), forms });
+ * ```
+ */
 export interface MockFormsOptions {
   /** graphql.ini HiddenFieldList[]: `<class>/<attribute>` or `*\/<attribute>` (default none). Change it in a test through mock.forms. */
   hiddenFields?: string[];
@@ -51,7 +71,15 @@ export interface MockFormsOptions {
   readers?: number[];
 }
 
-/** The settings in use, with defaults filled in; the arrays may be changed by a test (mock.forms). */
+/**
+ * The settings in use, with defaults filled in; the arrays may be changed by a test (mock.forms).
+ *
+ * @example
+ * ```ts
+ * mock.forms?.hiddenFields.push('feedback_form/email'); // a required field hidden: apiSubmittable false, formsSubmit 409
+ * mock.forms?.refuseNext.push('email'); // the next formsSubmit only: 422 unknown_field
+ * ```
+ */
 export interface MockFormsSettings {
   hiddenFields: string[];
   hiddenDatatypes: string[];
@@ -67,7 +95,16 @@ export interface MockFormsSettings {
   readers: number[];
 }
 
-/** The datatypes formsSubmit fills (expInfoCollectionForm::POST_NAMES). */
+/**
+ * The datatypes formsSubmit fills (expInfoCollectionForm::POST_NAMES).
+ *
+ * @example
+ * ```ts
+ * import { FORMS_SUPPORTED_DATATYPES } from '@exponentialcms/mock';
+ *
+ * console.log(FORMS_SUPPORTED_DATATYPES.has('ezemail'), FORMS_SUPPORTED_DATATYPES.has('ezbinaryfile')); // true false
+ * ```
+ */
 export const FORMS_SUPPORTED_DATATYPES: ReadonlySet<string> = new Set(['ezstring', 'eztext', 'ezemail', 'ezinteger', 'ezfloat', 'ezboolean', 'ezoption']);
 
 const PATH = /^\/api\/content\/v1\/forms\/forms\/([^/]+)(\/submissions)?$/;
@@ -143,7 +180,19 @@ function formFields(settings: MockFormsSettings, classIdentifier: string, info: 
   return fields;
 }
 
-/** The JSON Schema of a submission (expApiFormOperations::submissionSchema()). */
+/**
+ * The JSON Schema of a submission (expApiFormOperations::submissionSchema()).
+ *
+ * @example
+ * ```ts
+ * import { submissionSchema } from '@exponentialcms/mock';
+ *
+ * const schema = submissionSchema([
+ *   { identifier: 'email', name: 'E-mail', type: 'ezemail', required: true, supported: true, choices: [] },
+ * ]);
+ * console.log(schema['required']); // ['email']
+ * ```
+ */
 export function submissionSchema(fields: FormField[]): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
