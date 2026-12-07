@@ -1,6 +1,7 @@
 /**
  * The shop over the API: prices, the basket, checkout, orders, shipping and business customers, proposed kernel
- * pieces (not in Exponential 6.0.15; see @exponentialcms/commerce, docs/design.md). Switched on by the server option
+ * pieces (not in Exponential's GraphQL schema; the kernel's shop on the API is the feature set commerce, see
+ * commerce.ts; see @exponentialcms/commerce, docs/design.md). Switched on by the server option
  * `shop`, which adds the shop types to the schema. The rules proposed there, in short:
  *
  * - the server computes every price: no field takes one; amounts are exact (`Money` in minor units);

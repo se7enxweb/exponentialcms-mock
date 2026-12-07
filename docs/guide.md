@@ -59,6 +59,8 @@ const site = mockSite({ languages: ['eng-GB', 'ger-DE'], rootName: 'Home' })
 `layout(id | identifier | urlAlias)` and `Location.layout` answer it as the kernel does:
 
 ```ts
+import { mockSite } from '@exponentialcms/mock';
+
 const site = mockSite()
   .folder({ name: 'News', nodeId: 60 }, (news) => news.article({ title: 'Hello', nodeId: 61 }))
   .layout({ id: 2, identifier: 'header_footer', shared: true, zones: [{ identifier: 'header', blocks: [{ id: 1, definition: 'html', parameters: { content: '<b>Brand</b>' } }] }] })
@@ -155,6 +157,8 @@ Every root query of the kernel answers: `node`, `content` (and `content(id, vers
 ### Siteaccesses
 
 ```ts
+import { createMockServer } from '@exponentialcms/mock';
+
 createMockServer({
   siteaccesses: [
     { name: 'site', languages: ['eng-GB'], rootNodeId: 2 },
@@ -193,6 +197,9 @@ field. The default schema has the stock class `feedback_form` (collectors `sende
 `email`).
 
 ```ts
+import { createClient } from '@exponentialcms/client';
+import { createMockServer, mockSite } from '@exponentialcms/mock';
+
 const mock = createMockServer({
   site: mockSite().content('feedback_form', { name: 'Contact' }),
   collections: { perCaller: 5, windowSeconds: 600, captchaClasses: [], redirects: { feedback_form: '/thanks' } },
@@ -221,21 +228,29 @@ mock.collections(50); // [{ values: { sender_name: 'Ada', ... }, creator: 'ip:lo
 
 ## Forms on the API contract (the feature set `forms`)
 
-The kernel's API contract has the feature set `forms` (se7enxweb/exponential#419; the operations `formsDefinition`,
-`formsSubmit` and `formsSubmissions` of @exponentialcms/api). The option `forms` answers them below
+Exponential 6.0.15 or later has the feature set `forms` on its API contract (the operations `formsDefinition`,
+`formsSubmit` and `formsSubmissions` of @exponentialcms/api); a site switches it on with `rest.ini
+[ApiOperationSettings] EnabledSetList[]=forms`. The option `forms` answers them below
 `/api/content/v1/forms/forms/{nodeId}`, as a site with `[ApiOperationSettings] EnabledSetList[]=forms` does; without
 it they answer 404. Submissions land in the same list `mock.collections()` reads. `collections.anonymous` and
 `collections.userData` are collect.ini (CollectAnonymousData, CollectionUserData) for both.
 
 ```ts
+import { createMockServer, mockSite } from '@exponentialcms/mock';
+
 const mock = createMockServer({
   site: mockSite().content('feedback_form', { name: 'Contact' }), // object 50 at node 60
   // a recipient address the site hides (graphql.ini HiddenFieldList[]): a site's exported schema never shows it
   forms: { fields: { feedback_form: [{ identifier: 'recipient', type: 'ezemail' }] }, hiddenFields: ['feedback_form/recipient'] },
 });
-const api = createFormsApi({ baseUrl: 'https://www.example.com', fetch: mock.fetch }); // @exponentialcms/api
-const form = await api.formsDefinition({ nodeId: 60 }); // fields without recipient, apiSubmittable: true
-await api.formsSubmit({ nodeId: 60, values: { sender_name: 'Ada', subject: 'Hi', message: 'Hello', email: 'ada@example.com' } });
+// formsDefinition and formsSubmit (the typed operations of @exponentialcms/api send the same requests)
+const forms = 'https://www.example.com/api/content/v1/forms/forms/60';
+const form = await (await mock.fetch(forms)).json(); // fields without recipient, apiSubmittable: true
+await mock.fetch(`${forms}/submissions`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ values: { sender_name: 'Ada', subject: 'Hi', message: 'Hello', email: 'ada@example.com' } }),
+}); // {"collectionId":1,"handling":"multiple","mailSent":true}
 mock.forms?.hiddenFields.push('*/email'); // a required field hidden: apiSubmittable false, formsSubmit 409
 mock.forms?.refuseNext.push('email'); // the next formsSubmit only: 422 unknown_field for email (a field hidden after the app read the form)
 ```
@@ -255,25 +270,34 @@ mock.forms?.refuseNext.push('email'); // the next formsSubmit only: 422 unknown_
 
 ## Commerce on the API contract (the feature set `commerce`)
 
-The kernel's API contract has the feature set `commerce` (se7enxweb/exponential#420: products and prices, the
-customer's orders; #422: the basket with signed tokens, checkout through the shop's operations, the wish list; the
-operations `commerce*` of @exponentialcms/api). The option `commerce` answers them below `/api/content/v1/commerce`,
+Exponential 6.0.15 or later has the feature set `commerce` on its API contract: products and prices, the customer's
+orders, the basket with signed tokens, checkout through the shop's operations and the wish list (the operations
+`commerce*` of @exponentialcms/api); a site switches it on with `rest.ini [ApiOperationSettings]
+EnabledSetList[]=commerce`. The option `commerce` answers them below `/api/content/v1/commerce`,
 as a site with `[ApiOperationSettings] EnabledSetList[]=commerce` does; without it they answer 404. The catalogue is
 the option's own or, where it names none, the option `shop`'s: products by content id, the VAT rule of the country
 `*` (the contract has no buyer country), the discount percent per user, the payment gateway.
 
 ```ts
+import { createMockServer, mockSite } from '@exponentialcms/mock';
+
 const mock = createMockServer({
   site: mockSite().folder({ name: 'Shop' }, (shop) => shop.article({ title: 'Mug' })), // Mug: object 51 at node 61
   commerce: { products: { 51: { price: '100.00' } }, payment: { redirectUrl: 'https://pay.example.test/session' } },
 });
-const api = createCommerceApi({ baseUrl: 'https://www.example.com', fetch: mock.fetch }); // @exponentialcms/api
-const { token } = await api.commerceBasketCreate(); // anonymous: a signed token, answered once
-const basket = { headers: { 'X-Exponential-Basket': token ?? '' } };
-await api.commerceBasketAdd({ nodeId: 61, quantity: 2 }, basket); // totals.totalIncVat 238
-await api.commerceCheckoutStart({ firstName: 'Ada', lastName: 'Example', email: 'ada@example.test' }, basket); // status review
-const paying = await api.commerceCheckoutConfirm({}, basket); // status payment, redirectUrl https://pay.example.test/session?order=1001
-mock.completeCommercePayment(paying.orderId ?? 0); // the gateway's callback: the order is Paid, the token's basket gone
+// the requests the typed commerce* operations of @exponentialcms/api send
+const shop = 'https://www.example.com/api/content/v1/commerce';
+const call = async (method: string, path: string, token: string, body?: unknown): Promise<Record<string, unknown>> => {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Exponential-Basket': token };
+  const init: RequestInit = { method, headers };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  return (await (await mock.fetch(`${shop}${path}`, init)).json()) as Record<string, unknown>;
+};
+const { token } = (await (await mock.fetch(`${shop}/basket`, { method: 'POST' })).json()) as { token: string }; // commerceBasketCreate: a signed token, answered once
+await call('POST', '/basket/lines', token, { nodeId: 61, quantity: 2 }); // commerceBasketAdd: totals.totalIncVat 238
+await call('POST', '/checkout', token, { firstName: 'Ada', lastName: 'Example', email: 'ada@example.test' }); // status review
+const paying = await call('POST', '/checkout/confirm', token); // status payment, redirectUrl https://pay.example.test/session?order=1001
+mock.completeCommercePayment(Number(paying['orderId'])); // the gateway's callback: the order is Paid, the token's basket gone
 ```
 
 - Baskets as `expApiBasket` keeps them: an anonymous token `<32 hex id>.<32 hex HMAC>` in `X-Exponential-Basket`; a
@@ -293,15 +317,19 @@ mock.completeCommercePayment(paying.orderId ?? 0); // the gateway's callback: th
   (expired or checked out), 404 `not_found` (no readable product at the node, a line of another basket, another
   customer's or a temporary order), 409 `checkout_running`, 409 `basket_empty`, 409 `no_checkout`, 401
   `sign_in_required` (`guestCheckout: false`).
-- Companies, price lists and quotes of the option `shop` are not part of the contract (B2B has no kernel PR) and do
+- Companies, price lists and quotes of the option `shop` are not part of the contract (Exponential has no B2B operations) and do
   nothing here.
 
-## The shop (proposed kernel pieces)
+## The GraphQL shop (a proposal, not in Exponential)
 
-Exponential 6.0.15 has no shop in its API. The option `shop` adds the API proposed by `@exponentialcms/commerce`
+Exponential's shop on the API is the feature set `commerce` above (REST and the contract's operations). Its GraphQL
+schema has no shop, and no version of Exponential has business customers (companies, price lists, approval, quotes).
+The option `shop` adds the API proposed by `@exponentialcms/commerce`
 (docs/design.md there) to the schema and answers it, so basket and checkout code can be tested end to end:
 
 ```ts
+import { createMockServer, mockSite } from '@exponentialcms/mock';
+
 const mock = createMockServer({
   site: mockSite().article({ id: 100, title: 'Shirt' }),
   shop: {
@@ -344,6 +372,8 @@ sign-in at the issuer `<mock url>/oidc`: it reads `/.well-known/openid-configura
 form at `authorize`, and gets an RS256 id_token with the nonce of its request from `token`.
 
 ```ts
+import { exampleSite, startMockServer } from '@exponentialcms/mock';
+
 const server = await startMockServer({
   site: exampleSite(),
   oidc: {
@@ -379,7 +409,12 @@ Each takes `times`, `endpoint` (`graphql`, `subscribe`) and `match(request)`. Th
 ## Persisted queries
 
 ```ts
+import { createClient } from '@exponentialcms/client';
+import { createMockServer } from '@exponentialcms/mock';
+
+const queryText = 'query Articles { children(parentId: 60) { nodes { name } } }';
 const mock = createMockServer({ persistedQueries: { menu: 'query Menu { children(parentId: 2) { nodes { name url } } }' } });
+const client = createClient({ url: 'https://www.example.com', fetch: mock.fetch });
 await client.persisted('menu');           // GET ?id=menu
 mock.persist(queryText, 'articles');      // returns the SHA-256
 ```
@@ -409,9 +444,12 @@ Every mutation notes its events (`publish`, `update`, `trash`, `delete`, `move`,
 with the mutation's name) in the journal. Send them to the webhook route of your app, signed as the kernel signs them:
 
 ```ts
-import { createWebhookReceiver, webhookResponse } from '@exponentialcms/client';
+import assert from 'node:assert/strict';
+import { apiKey, createClient, createWebhookReceiver, webhookResponse } from '@exponentialcms/client';
 
-const receiver = createWebhookReceiver({ secret: 'test-secret', invalidate: (tags) => cache.purge(tags) });
+const purged: string[] = [];
+const receiver = createWebhookReceiver({ secret: 'test-secret', invalidate: (tags) => void purged.push(...tags) });
+const editor = createClient({ url: 'https://www.example.com', fetch: mock.fetch, auth: apiKey('expk_writer') });
 const route = async (request: Request) => webhookResponse(await receiver(request));
 
 await editor.request('mutation { updateContent(id: 51, fields: [{ identifier: "title", value: "New" }]) { status } }');
@@ -438,7 +476,7 @@ of your own (a cache clear, a package's kind).
 and the stream goes on with the next.
 
 An event can be recipient-only, as the kernel's kinds declared with `'recipient' => true` are
-(se7enxweb/exponential#441): it reaches the subscribers signed in as that user (an OAuth token or a key with that
+(Exponential 6.0.15 or later): it reaches the subscribers signed in as that user (an OAuth token or a key with that
 `userId`) and nobody else, never an anonymous subscriber, and no webhook carries it. The recipient is no field of the
 event. The first such kind is `notification.created` of the feature set notifications (fields `id`, `type`, `source`,
 `reference`; subscribe with `contentEvents(events: [notification_created])`):
@@ -465,7 +503,9 @@ server-side.
 - `reset()` also brings the keys and the persisted queries back to what the constructor had.
 
 ```ts
-for await (const event of client.subscribe('subscription { contentPublished(classes: ["article"]) { objectId content { name } } }')) { ... }
+for await (const event of client.subscribe('subscription { contentPublished(classes: ["article"]) { objectId content { name } } }')) {
+  console.log(event);
+}
 ```
 
 ## Assertions
@@ -490,6 +530,10 @@ Layouts); root fields of other extensions (migrations, the website sidebar) answ
 an empty list; give them answers with `resolvers`:
 
 ```ts
+import { readFile } from 'node:fs/promises';
+import { createMockServer } from '@exponentialcms/mock';
+
+const sdl = await readFile('schema.graphql', 'utf8');
 createMockServer({
   schema: sdl,
   resolvers: { Query: { migrationStatus: () => ({ pending: 0, failed: 0, orphans: 0, total: 3, ready: true, warnings: [], errors: [] }) } },

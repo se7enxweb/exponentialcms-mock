@@ -1,6 +1,6 @@
 /**
- * The feature set `commerce` of the API contract (kernel PRs se7enxweb/exponential#420 and #422, operations of
- * @exponentialcms/api), below /api/content/v1/commerce:
+ * The feature set `commerce` of the API contract (Exponential 6.0.15 or later, operations of @exponentialcms/api),
+ * below /api/content/v1/commerce:
  *
  *   GET    /products                commerce.products         (commerceProducts)        public
  *   GET    /products/{nodeId}       commerce.product          (commerceProduct)         public
@@ -39,7 +39,7 @@
  * `commerce` names none): an ezprice amount in the shop's currency, VAT included or not, a fixed VAT percentage or the
  * VAT rule of the country `*` (the contract has no buyer country), options (ezoption) and the discount percent per
  * user (the kernel's discount rules). Companies, price lists and quotes of the option `shop` are not part of the
- * contract (B2B has no kernel PR) and do nothing here.
+ * contract (Exponential has no B2B operations) and do nothing here.
  */
 
 import { createHmac, randomBytes } from 'node:crypto';

@@ -10,7 +10,7 @@ import type { MockEvent } from './types.js';
 export const KERNEL_KINDS = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation', 'clear'] as const;
 
 /**
- * The kinds declared for one recipient (`'recipient' => true` in the kernel, se7enxweb/exponential#441): only that
+ * The kinds declared for one recipient (`'recipient' => true` in the kernel, Exponential 6.0.15 or later): only that
  * user hears such an event on /api/graphql/subscribe, never another user, an anonymous subscriber or a webhook. The
  * recipient is no field of the event.
  */

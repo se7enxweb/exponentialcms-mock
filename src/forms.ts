@@ -1,5 +1,6 @@
 /**
- * The feature set `forms` of the API contract (kernel PR se7enxweb/exponential#419, operations of @exponentialcms/api):
+ * The feature set `forms` of the API contract (Exponential 6.0.15 or later, switched on by `rest.ini
+ * [ApiOperationSettings] EnabledSetList[]=forms`; operations of @exponentialcms/api):
  *
  *   GET  /api/content/v1/forms/forms/{nodeId}               forms.definition  (formsDefinition)
  *   POST /api/content/v1/forms/forms/{nodeId}/submissions   forms.submit      (formsSubmit)
@@ -316,7 +317,7 @@ export function answerForms(
   if (ctx.user.anonymous && !anonymousAllowed(collections, info.identifier)) {
     return problem(401, 'unauthorized', 'Anonymous users cannot submit this form: log in');
   }
-  // only the fields the definition offers (se7enxweb/exponential#419): a collector graphql.ini hides (a recipient
+  // only the fields the definition offers (as the kernel's forms.submit does): a collector graphql.ini hides (a recipient
   // address) is refused like a field the form does not have, before anything is stored or mailed; the answer names
   // the fields, never a value
   // mock.forms.refuseNext: fields the site stopped offering since the app read the definition (one submission)

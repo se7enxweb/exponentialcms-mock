@@ -133,7 +133,7 @@ export interface MockServerOptions {
   shop?: MockShopOptions;
   /**
    * The feature set commerce of the API contract (REST below /api/content/v1/commerce: products, orders, the basket
-   * with signed tokens, checkout and the wish list of kernel PRs #420 and #422, the operations commerce* of
+   * with signed tokens, checkout and the wish list of Exponential 6.0.15 or later, the operations commerce* of
    * @exponentialcms/api); off without it, as on a site without EnabledSetList[]=commerce. The catalogue is the
    * option's own or, where it names none, the option `shop`'s (products by content id, VAT, discounts, payment).
    */
@@ -1339,7 +1339,7 @@ export class MockServer {
   }
 
   /**
-   * A notification stored for one user, as the set notifications notes it (se7enxweb/exponential#441): the event
+   * A notification stored for one user, as the feature set notifications of Exponential 6.0.15 or later notes it: the event
    * notification.created with the fields id, type, source and reference, heard by that user alone.
    *
    *   mock.notify(15, { id: 7, type: 'sandbox.test', source: 'shop', reference: 'order/42' });

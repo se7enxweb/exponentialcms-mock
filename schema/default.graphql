@@ -1133,7 +1133,7 @@ enum ContentEventKind {
   mutation
   clear
 
-  "A notification stored for the subscriber (feature set notifications, se7enxweb/exponential#441): recipient-only, fields id, type, source, reference."
+  "A notification stored for the subscriber (feature set notifications, Exponential 6.0.15 or later): recipient-only, fields id, type, source, reference."
   notification_created
 }
 

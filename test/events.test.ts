@@ -211,7 +211,7 @@ test('recipient-only events: only the listed users hear them; anonymous never; w
   assert.ok(sent.every((body) => !body.includes('forBob')), 'no recipient-only event in a webhook');
 });
 
-test('notification.created (se7enxweb/exponential#441): its recipient alone hears it, with id, type, source, reference; never a public recipient', async () => {
+test('notification.created (feature set notifications): its recipient alone hears it, with id, type, source, reference; never a public recipient', async () => {
   const mock = demoMock({ heartbeatSeconds: 0, anonymousSubscriptions: true, keys: [{ key: 'expk_ada', scopes: ['graphql:read'], userId: 14 }, { key: 'expk_bob', scopes: ['graphql:read'], userId: 15 }] });
   const query = 'subscription { contentEvents(events: [notification_created, mutation]) { event mutation data { name value } } }';
   type Got = { contentEvents: { event: string; mutation: string | null; data: { name: string; value: string | null }[] } };
