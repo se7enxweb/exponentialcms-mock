@@ -35,7 +35,6 @@
         "default": "./dist/cjs/index.js"
       }
     },
-    "./schema/default.graphql": "./schema/default.graphql",
     "./package.json": "./package.json"
   },
   "files": [
