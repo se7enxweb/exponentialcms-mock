@@ -1,28 +1,42 @@
 # @exponentialcms/mock
 
-[![CI](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
+[![CI](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-mock/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md)
 
 An in-memory mock of the GraphQL API of the [Exponential CMS](https://github.com/se7enxweb/exponential), for unit and
 end-to-end tests of apps and of the SDK packages. It runs real GraphQL (graphql-js) against the schema of a site, so a
 query that a real site refuses is refused here too, with the same error codes, and it answers from a content tree in
 memory: lookups by id, remote id, path and URL alias, lists with cursors, search, languages, rights, drafts and preview
 tokens, the mutations, cache tags, persisted queries, API keys, rate limits, subscriptions over SSE and signed
-webhooks. TypeScript, ESM and CommonJS, Node 20+, one runtime dependency (`graphql`).
+webhooks, plus the feature sets `forms` and `commerce` of the REST API contract. TypeScript, ESM and CommonJS, Node.js
+20 or later, one runtime dependency (`graphql`).
 
-> Status: 1.0.0, not published yet. Optional peer: `@exponentialcms/client` (the mock runs without it; your tests use it as the client).
+> **A test and development tool, never a production server.** The mock keeps everything in memory and forgets it on
+> restart, signs in with the test keys you give it, and imitates the answers of Exponential 6.0.15 or later closely
+> enough to test a client, not to serve visitors. Use it in unit tests, end-to-end tests and local development of a
+> front end; point production at a real Exponential site. See [What it does not emulate](#what-it-does-not-emulate).
 
-> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
+## Install
+
+> Not on npm yet: until the first release, install it from GitHub
+> (`npm i -D github:se7enxweb/exponentialcms-mock`).
 
 ```sh
-npm install --save-dev @exponentialcms/mock @exponentialcms/client
+npm i @exponentialcms/mock @exponentialcms/client --save-dev
 ```
+
+| Package | Version | |
+|---|---|---|
+| `graphql` | `^16.11.0` | dependency, installed with it |
+| `@exponentialcms/client` | `^1.0.0` | optional peer: the client your tests use against `mock.fetch`; the mock runs without it |
+
+> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
 
 ## Quick start
 
 ```ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, apiKey } from '@exponentialcms/client';
+import { createClient } from '@exponentialcms/client';
 import { createMockServer, mockSite } from '@exponentialcms/mock';
 
 const mock = createMockServer({
@@ -41,7 +55,7 @@ test('the news page', async () => {
 ```
 
 `mock.fetch` never touches the network. For an app that calls the API itself (a server under test, a browser test),
-start it over HTTP:
+start it over HTTP on 127.0.0.1:
 
 ```ts
 import { startMockServer, exampleSite } from '@exponentialcms/mock';
@@ -64,7 +78,11 @@ await server.close();
   (`contentClasses`, or `exp:graphql:schema --format=summary`) with deterministic values per datatype.
 - A site's own schema: `createMockServer({ schema: sdl, classes: summary, site: generateContent(summary) })`.
 
-## API
+## API reference
+
+The full reference of every export, generated from the TSDoc of the source, is
+[docs/api-reference.md](docs/api-reference.md) (`npm run docs:api`); the guide with longer examples is
+[docs/guide.md](docs/guide.md). The main exports:
 
 | Export | What it does |
 |---|---|
@@ -72,26 +90,73 @@ await server.close();
 | `startMockServer(options)` | the same over node:http: `{ mock, url, port, close() }` |
 | `mockSite(options)`, `exampleSite()` | the fixture builder, and a ready-made site |
 | `generateContent(summary, options)` | deterministic content for every class of a summary |
-| `DEFAULT_SCHEMA` (`schema/default.graphql`) | the compact default schema: the roots, Content, Location, lists, search, the value types, folder, article, image, user |
+| `DEFAULT_SCHEMA` (`schema/default.graphql`) | the compact default schema: the roots, Content, Location, lists, search, the value types, folder, article, image, user, feedback_form |
 | `classesFromSchema(schema)`, `classesFromSummary(summary)` | the classes of a schema or a summary |
 | `MockApiError(code, message, extensions?)` | an error with a kernel code (and more extensions), for resolvers of yours |
-| `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a proposed kernel piece): what was stored, the datatype rules |
+| `mock.collections(contentId?)`, `validateCollectedValue(field, value)` | information collection (`submitCollection`, a GraphQL proposal of @exponentialcms/forms that Exponential does not have): what was stored, the datatype rules |
 | `mock.forms`, option `forms` | the feature set `forms` of the API contract (`formsDefinition`, `formsSubmit`, `formsSubmissions`): hidden fields, `apiSubmittable`, 409 `not_api_submittable` |
-| `mock.commerce`, option `commerce`, `mock.commerceOrders()`, `mock.completeCommercePayment(orderId)` | the feature set `commerce` of the API contract (kernel PRs #420 and #422, the `commerce*` operations of @exponentialcms/api): products with prices, the basket with signed tokens (`X-Exponential-Basket`), checkout to the payment gateway's https page, the customer's orders, the wish list, every problem of the kernel (`basket_token_invalid`, `basket_token_required`, `basket_gone`, `checkout_running`, `basket_empty`, `no_checkout`, `sign_in_required`, `insufficient_scope`, `invalid`) |
-| `shop` option, `mock.shopOrders()`, `mock.offerQuote(id, prices, validUntil)`, `SHOP_SCHEMA` | the shop of the GraphQL proposal of @exponentialcms/commerce (B2B has no kernel PR: companies, price lists, approval, quotes live only here): prices, baskets with tokens, checkout, orders scoped to the caller, companies, approval, quotes |
-| `oauth` option (`clients`, `users`, `scopes`, `accessTokenSeconds`, `codeSeconds`, `social`) | the site's OAuth 2 server for sign-in tests: the login form at `/oauth/authorize` (also `/<siteaccess>/oauth/authorize`), `POST /api/auth/v1/oauth/token` with the code grant (PKCE S256 required, codes single use) and rotating refresh tokens; like 6.0.15 no `token_type` and plain-text errors; its tokens are OAuth tokens of the user at the GraphQL endpoint. `social` (`{ google: 'editor' }`): the page `/user2fa/oauth/<provider>?RedirectURI=<path>` signs that user in to a site session (HttpOnly cookie) and goes on to the path, and the authorization view then answers with a code without its form. Two-step sign-in, consent and the providers' own pages stay on the real site |
-| `oidc` option (`clients`, `users`, `tokenSeconds`, `codeSeconds`), `mock.oidc.faultNextIdToken(kind)` | an external OpenID Connect provider for sign-in tests, issuer `<mock url>/oidc`: discovery, JWKS (RS256), a login form, the code grant with an RS256 id_token carrying the request's nonce, UserInfo, revocation. `faultNextIdToken('signature' \| 'nonce' \| 'audience' \| 'expired' \| 'issuer')` makes the next id_token wrong in that one way, for testing that an app refuses it |
-| `ERROR_CODES`, `KERNEL_KINDS`, `webhookBody()` | the error codes, the event kinds, the webhook payload |
+| `mock.commerce`, option `commerce`, `mock.commerceOrders()`, `mock.completeCommercePayment(orderId)` | the feature set `commerce` of the API contract (the `commerce*` operations of @exponentialcms/api): products with prices, the basket with signed tokens (`X-Exponential-Basket`), checkout to the payment gateway's https page, the customer's orders, the wish list, every problem of the kernel |
+| `shop` option, `mock.shopOrders()`, `mock.offerQuote(id, prices, validUntil)`, `SHOP_SCHEMA` | the GraphQL shop proposed by @exponentialcms/commerce, which Exponential does not have (companies, price lists, approval and quotes live only here) |
+| `oauth` option, `oidc` option, `mock.oidc.faultNextIdToken(kind)` | the site's OAuth 2 server (code grant with PKCE S256, rotating refresh tokens, social sign-in) and an external OpenID Connect provider with deliberately broken id_tokens, for sign-in tests |
+| `mock.notify(userId, notification)`, `ERROR_CODES`, `KERNEL_KINDS`, `RECIPIENT_KINDS`, `webhookBody()` | recipient-only notification events, the error codes, the event kinds, the webhook payload |
 
-Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `siteaccesses`, `keys`, `baseUrl`,
-`introspection`, `mutations`, `anonymousMutations`, `anonymousSubscriptions`, `persistedQueries`,
-`persistedQueriesEnabled`, `automaticPersistedQueries`, `persistedQueriesOnly`, `limits`, `rateLimit`, `cacheTags`,
-`imageAliases`, `imageAliasList`, `searchEngine`, `schemaHash`, `now`, `previewSecret`, `previewTokenTtl`,
-`uploadFromUrlHosts`, `tagsRead`, `workflow`, `resolvers`, `collections`, `forms`, `commerce`, `shop`, `oauth`, `oidc`, `heartbeatSeconds`, `subscriptionMaxDuration` (280),
-`subscriptionIdleTimeout`, `maxSubscriptions` (200), `maxSubscriptionsPerUser` (5), `maxSubscriptionsPerAddress` (10),
-`maxBodyBytes` (1 MiB), `maxMultipartBytes` (32 MiB), `responseCache`, `responseCacheTtl`, and the memory bounds
-`maxRequests` (1000), `maxEvents` (10 000), `maxPersistedQueries` (1000), `maxCachedAnswers` (1000), `maxRateCounters`
-(10 000).
+### Exponential feature sets it answers
+
+A real site answers these only in Exponential 6.0.15 or later, and only where the site has switched the feature set
+on per siteaccess in `rest.ini`; the mock answers them only with its option of the same name, so a test can check
+both cases.
+
+| Feature set | Mock option | Switch on a real site |
+|---|---|---|
+| `forms`: `formsDefinition`, `formsSubmit`, `formsSubmissions` (REST below `/api/content/v1/forms`) | `forms` | `[ApiOperationSettings] EnabledSetList[]=forms` |
+| `commerce`: the 15 `commerce.*` operations (REST below `/api/content/v1/commerce`) | `commerce` | `[ApiOperationSettings] EnabledSetList[]=commerce` |
+| `notifications`: the recipient-only event `notification.created` on `/api/graphql/subscribe` | `mock.notify()` | `[ApiOperationSettings] EnabledSetList[]=notifications` |
+
+## Configuration
+
+`createMockServer(options)` and `startMockServer(options)` take the same options, all optional; the defaults are those
+of a fresh Exponential site. The most used:
+
+| Option | Type | Default | What it is |
+|---|---|---|---|
+| `schema` | `string` (SDL) | `DEFAULT_SCHEMA` | the site's schema (`exp:graphql:schema`) |
+| `classes` | `unknown` (a summary) | read from the schema | `contentClasses` or `exp:graphql:schema --format=summary`, for exact attribute names |
+| `site` | `MockSiteData \| SiteBuilder` | the root folder only | the content |
+| `siteaccesses` | `MockSiteaccess[]` | one, `site` | what `X-Siteaccess` names: languages, root node, enabled, mutations |
+| `keys` | `MockKey[]` | none | API keys (`expk_...`) and OAuth tokens it accepts, with scopes, siteaccesses and user |
+| `baseUrl` | `string` | `https://www.example.com` | the scheme and host of addresses in answers |
+| `introspection` | `'signed-in' \| 'enabled' \| 'disabled'` | `'signed-in'` | who may read the schema |
+| `mutations`, `anonymousMutations`, `anonymousSubscriptions` | `boolean` | `true`, `false`, `false` | graphql.ini switches |
+| `persistedQueries`, `persistedQueriesOnly`, `automaticPersistedQueries` | see the reference | none, `'disabled'`, `'signed-in'` | persisted queries |
+| `limits` | `MockLimits` | depth 12, complexity 1000, lists 25/100 | query limits |
+| `rateLimit` | `MockRateLimits \| false` | 600 / 120 / 3000 per 60 s | rate limits (signed-in, anonymous, public key) |
+| `searchEngine` | `'eZSearchEngine' \| 'eZSolr'` | `'eZSearchEngine'` | which engine's rules search follows |
+| `now` | `() => Date` | the real clock | a clock of the test |
+| `resolvers` | `MockResolvers` | none | resolvers of yours, by type and field |
+| `workflow` | function | none | holds (`PENDING`) or cancels a publish |
+| `forms`, `commerce` | options or `true` | off (404) | the feature sets of the API contract |
+| `collections`, `shop` | options | off | the GraphQL proposals (information collection, shop) |
+| `oauth`, `oidc` | options | off (404) | sign-in servers |
+| `maxBodyBytes`, `maxMultipartBytes` | `number` | 1 MiB, 32 MiB | the largest body read (413 above) |
+| `maxRequests`, `maxEvents`, `maxPersistedQueries`, `maxCachedAnswers`, `maxRateCounters` | `number` | 1000, 10 000, 1000, 1000, 10 000 | memory bounds of a long run |
+
+`startMockServer` adds `port` (default `0`: a free one), `host` (default `127.0.0.1`) and `mock` (a mock you made
+already). Every other option (subscriptions, image aliases, preview tokens, uploads, the response cache) is in
+[docs/api-reference.md](docs/api-reference.md#exponentialcmsmock-mockserveroptions).
+
+## Errors
+
+The mock answers errors the way a site does; it throws only where a test made a mistake.
+
+| What | When |
+|---|---|
+| GraphQL `errors[].extensions.code` (`ERROR_CODES`): `PARSE`, `VALIDATION`, `BAD_USER_INPUT`, `DEPTH_LIMIT`, `COMPLEXITY_LIMIT`, `INTROSPECTION_DISABLED`, `DISABLED`, `FORBIDDEN`, `NOT_FOUND`, `INTERNAL`, `PERSISTED_QUERY_NOT_FOUND`, `PERSISTED_QUERY_NOT_SUPPORTED`, `PERSISTED_QUERY_REQUIRED`, `RATE_LIMITED`, `SUBSCRIPTION_LIMIT` | in the answer, as the kernel names them, with `extensions.requestId` |
+| `401 {"error":"invalid_token"}` | an unknown key, or one limited to other siteaccesses |
+| problem documents (`application/problem+json`, `code`) of the feature sets: `unauthorized`, `forbidden`, `insufficient_scope`, `invalid`, `not_found`, `unknown_field`, `not_api_submittable`, `already_submitted`, `basket_token_invalid`, `basket_token_required`, `basket_gone`, `checkout_running`, `basket_empty`, `no_checkout`, `sign_in_required` | the REST operations of `forms` and `commerce`, in the kernel's order of checks |
+| `413`, `405` | a body over `maxBodyBytes`; a method other than GET, HEAD, POST, OPTIONS (and PUT, PATCH, DELETE for the REST operations) |
+| `MockApiError` (class) | thrown by a resolver (yours too) to answer one of the codes above; any other error a resolver throws is answered as `INTERNAL` without its message |
+| `Error` | `mock.assertRequested()`, `assertNotRequested()` and `assertEvents()` when the requests or events do not match; `mockSite().layout()` for a layout id or identifier that is taken |
+| `TypeError` | `classesFromSummary()` for a summary that is not an object |
 
 ## What it mirrors
 
@@ -117,23 +182,83 @@ Options of `createMockServer` (all optional): `schema`, `classes`, `site`, `site
 It was compared with a real site: `npm run test:contract` with `EXPONENTIAL_CONTRACT_URL` sends the same requests to
 the site and to the mock and compares the shapes of the answers, the error codes and the headers.
 
+## What it does not emulate
+
+The mock is built from the kernel's code and compared with a real site (`npm run test:contract`), but it covers what
+a front end and its tests need, not the whole of Exponential:
+
+- **Persistence and scale**: everything lives in memory and goes with the process; there is no database, no cluster,
+  no file storage. Images and their variations are answered as addresses and sizes; there are no image files behind
+  them.
+- **The REST API**: of the many feature sets of the API contract only `forms` and `commerce` are answered (and the event
+  `notification.created` of `notifications`); every other REST operation, the OpenAPI document and the legacy REST API
+  answer 404. GraphQL is the mock's main surface.
+- **Rights**: users have simple flags (sections they read, whether they write, whether they see hidden locations), not
+  the kernel's roles, policies and limitations.
+- **Search**: by words in names and fields, with the rules of the two engines (eZSearchEngine needs a text; eZSolr
+  takes filters alone and answers facets), not their relevance or stemming.
+- **Workflows, mail and cron jobs**: a workflow is a function of the test (`workflow`); forms report `mailSent` but no
+  mail goes out; nothing runs in the background.
+- **Pages**: no templates, no rendered site, no administration interface. Rich text is rendered to HTML as the
+  GraphQL API answers it.
+- **Sign-in**: two-step sign-in, passkeys, consent and the providers' own pages stay on the real site; the OAuth
+  server answers `expires_in` but does not expire access tokens; the OIDC provider has no refresh tokens, consent,
+  `prompt`, `max_age`, dynamic registration or encrypted tokens.
+- **Proposals**: `submitCollection` (information collection over GraphQL) and the GraphQL shop (option `shop`,
+  including business customers, price lists, approval and quotes) are proposals of @exponentialcms/forms and
+  @exponentialcms/commerce that Exponential does not have; a test that relies on them tests the proposal.
+
+## Runtime compatibility
+
+| Runtime | Supported | Tested in CI |
+|---|---|---|
+| Node.js 20, 22, 24 | yes | yes (every push, lint, typecheck, tests, build, CommonJS check) |
+| Bun | expected (`mock.fetch`; it uses `node:crypto`, which Bun provides) | not tested in CI |
+| Deno | expected (`mock.fetch` with the `node:` modules of Deno 2) | not tested in CI |
+| Cloudflare Workers (workerd) | no: a test tool, and the OIDC provider needs `node:crypto` key generation | not tested in CI |
+| Browsers | no: it needs `node:crypto` (and `node:http` for `startMockServer`); run it in the test runner or as a local HTTP server the browser calls | not tested in CI |
+
+`startMockServer` needs Node.js (`node:http`). TypeScript 5 types ship with both the ESM and the CommonJS build.
+
 ## Security
 
-- The mock is a test tool: it signs in with the keys you give it, holds no secrets of a real site, and its preview
-  tokens and webhook signatures use secrets of the test.
+- **Never run it in production or on a public address.** It is a test tool: it signs in with the keys you give it,
+  holds no secrets of a real site, and its preview tokens, basket tokens and webhook signatures use secrets of the
+  test or random ones per process.
+- Use test keys only (`expk_test...`): never copy a real site's API key, OAuth client secret or webhook secret into a
+  test fixture or a browser bundle. A browser bundle never needs the mock; a front end under test calls the mock's
+  address the way it would call the site.
 - `startMockServer` listens on 127.0.0.1 by default. Do not expose it. It builds every request on its own address,
-  never on the Host header, answers methods other than GET, HEAD, POST and OPTIONS with 405, and stops reading a body
-  over `maxBodyBytes` with 413.
+  never on the Host header, answers unknown methods with 405, and stops reading a body over `maxBodyBytes` with 413.
 - A multipart request puts files only into its own variables: a path outside `variables`, or one through
   `__proto__`, `constructor` or `prototype`, is ignored.
 - Memory is bounded for long runs: the request log, the journal, the stored queries, the cached answers and the rate
   counters keep their newest entries only.
 - Rich text is rendered from the stored XML with safe link addresses only (`http`, `https`, `mailto`, `tel`, a path or
   an anchor), as a site renders it, so tests of a front end see the same markup.
+- Report a security problem privately (see [CONTRIBUTING.md](CONTRIBUTING.md)), not in a public issue.
 
-More in [docs/guide.md](docs/guide.md).
+## Related packages
 
-## Maintainer notes
+- [@exponentialcms/client](https://github.com/se7enxweb/exponentialcms-client): the GraphQL client your tests point at `mock.fetch`.
+- [@exponentialcms/api](https://github.com/se7enxweb/exponentialcms-api): the typed REST operations (`forms*`, `commerce*`) the mock answers.
+- [@exponentialcms/codegen](https://github.com/se7enxweb/exponentialcms-codegen), [@exponentialcms/query](https://github.com/se7enxweb/exponentialcms-query), [@exponentialcms/write](https://github.com/se7enxweb/exponentialcms-write): tested against the mock in this repository.
+- [@exponentialcms/forms](https://github.com/se7enxweb/exponentialcms-forms) and [@exponentialcms/commerce](https://github.com/se7enxweb/exponentialcms-commerce): forms and the shop, whose proposals the mock carries.
+- [@exponentialcms/devtools](https://github.com/se7enxweb/exponentialcms-devtools): records what each request did, against the mock or a site.
+
+## Documentation
+
+- [docs/guide.md](docs/guide.md): testing with the mock, every option with examples.
+- [docs/api-reference.md](docs/api-reference.md): every export, generated from the source.
+- [CHANGELOG.md](CHANGELOG.md).
+- Exponential: [doc.exponential.earth](https://doc.exponential.earth/) and [github.com/se7enxweb/exponential](https://github.com/se7enxweb/exponential)
+  (the headless API: `doc/eng-us/headless/`).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Maintainer notes
 
 - `@exponentialcms/write`, `@exponentialcms/codegen` and `@exponentialcms/datatypes` have no `prepare` script at the
   commits the dev dependencies pin, so an install from Git has no `dist`. The tests then transpile their sources
