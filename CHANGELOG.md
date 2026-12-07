@@ -5,6 +5,21 @@
 The first release on npm. The GitHub tag v1.0.0 marks an earlier state of this work and was never published
 to npm; everything since the start of the package is listed here.
 
+- Added: `docs/api-reference.md`, generated from the TSDoc of every export (`npm run docs:api`); every export has a
+  summary and a type-checked example, and `npm run docs:check` (run in CI) type-checks every TypeScript block of the
+  README, the guide and the reference against the built package.
+- Updated: the README follows the SDK's standard (install, quick start, API reference, configuration, errors, runtime
+  compatibility, security, related packages) and says plainly that the mock is a test and development tool, never a
+  production server, and what it does not emulate.
+- Updated: the feature sets `forms`, `commerce` and `notifications` are described as what they are now: part of
+  Exponential 6.0.15 or later, switched on per siteaccess with `rest.ini [ApiOperationSettings]
+  EnabledSetList[]=<set>`, instead of naming the kernel pull requests that brought them (README, guide, source
+  comments, the default schema and a test name). The mock's operations and problem codes were checked against the
+  kernel's main branch and match.
+- Updated: the release gates of the shared CI are blocking for this package.
+- Removed: the export `./schema/default.graphql`. A subpath to a non-JavaScript file resolves in no module system
+  and fails the type check of the package (Are the types wrong?); `DEFAULT_SCHEMA` is the same text, and the file still
+  ships in the package as `schema/default.graphql`.
 - Updated: The license expression is `MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later`, in that order everywhere.
   LICENSING.md explains the choice, the texts are in the root (LICENSE-*) and in LICENSES/ with REUSE.toml, so
   GitHub and npm both detect the licenses.

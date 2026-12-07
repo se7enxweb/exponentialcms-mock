@@ -12,3 +12,5 @@ permissions:
 jobs:
   check:
     uses: se7enxweb/exponentialcms-ci/.github/workflows/package-ci.yml@main
+    with:
+      gates-blocking: true
