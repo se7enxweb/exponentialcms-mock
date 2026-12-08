@@ -1190,6 +1190,9 @@ type ContentEvent {
   "The summary of a migration: the content objects it changed."
   objectIds: [Int!]!
 
+  "The cache tags of the answers the event may have made stale (X-Exponential-Cache-Tags): purge these."
+  purgeTags: [String!]!
+
   "An event of a package: the fields its kind declares (empty for the core events)."
   data: [ContentEventDatum!]!
 

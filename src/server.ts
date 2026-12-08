@@ -1464,7 +1464,7 @@ export class MockServer {
       const event: MockEvent = {
         id: `${now.getTime()}000-${randomHex(4)}`, event: 'ping', time: now.toISOString(), objectId: null, remoteId: null, version: null, classIdentifier: null,
         name: null, language: null, languages: [], nodeIds: [], mainNodeId: null, parentNodeIds: [], oldParentNodeId: null, newParentNodeId: null,
-        mutation: null, migration: null, objectIds: [], data: {}, seq: 0, sectionId: null, recipients: [],
+        mutation: null, migration: null, objectIds: [], data: {}, pathStrings: [], tags: [], seq: 0, sectionId: null, recipients: [],
       };
       return this.deliverOne(target, event, options);
     },

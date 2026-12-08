@@ -5,6 +5,11 @@
 The first release on npm. The GitHub tag v1.0.0 marks an earlier state of this work and was never published
 to npm; everything since the start of the package is listed here.
 
+- Added: Events carry `purgeTags` as the kernel computes them (`c`, `l`, the parents' `pl`/`l`/`p`, `p` of every node of
+  the paths, `dq`; `ez-all` for a clear; a package's own tags), in the webhook body and on the subscription field
+  `ContentEvent.purgeTags`; `purgeTags(event)` is exported. The webhook body has the kernel's fields in its order
+  (`migration` and `objectIds` always, `data` only for a package's kind or a clear). The development pin of
+  @exponentialcms/client follows its main branch (378605d).
 - Added: `docs/api-reference.md`, generated from the TSDoc of every export (`npm run docs:api`); every export has a
   summary and a type-checked example, and `npm run docs:check` (run in CI) type-checks every TypeScript block of the
   README, the guide and the reference against the built package.

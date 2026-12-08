@@ -423,6 +423,13 @@ export interface MockEvent {
   objectIds: number[];
   /** The fields of an event of a package (empty for the kernel's kinds). */
   data: Record<string, unknown>;
+  /**
+   * The path strings of the content's locations when it happened (/1/2/60/61/), as the kernel records them: they make
+   * the `p<node>` purge tags. Not part of the public event (webhooks and subscriptions leave them out).
+   */
+  pathStrings: string[];
+  /** An event of a package: the purge tags its package named for it (lay12 ...). */
+  tags: string[];
   /** The position in the journal (the SSE event id is `1.<seq>`). */
   seq: number;
   /** The section of the content when it happened, for the rights of subscribers. */

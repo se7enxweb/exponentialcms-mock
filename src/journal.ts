@@ -100,6 +100,8 @@ export class Journal {
       migration: input.migration ?? null,
       objectIds: input.objectIds ?? [],
       data: input.data ?? {},
+      pathStrings: [...(input.pathStrings ?? [])],
+      tags: [...(input.tags ?? [])],
       seq: this.seq,
       sectionId: input.sectionId ?? null,
       recipients: [...(input.recipients ?? [])],
@@ -214,6 +216,54 @@ export interface WebhookDelivery {
   request: { url: string; headers: Record<string, string>; body: string };
 }
 
+/** A package's kind (layout.publish): dotted lowercase names, as expGraphQLEvents::isPackageKind. */
+function isPackageKind(kind: string): boolean {
+  return kind.length <= 64 && /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(kind);
+}
+
+/** The kinds that change content, so every search answer (tag dq) may have changed: the kernel's CONTENT_KINDS. */
+const CONTENT_KINDS: readonly string[] = ['publish', 'update', 'trash', 'delete', 'move', 'hide', 'reveal', 'mutation'];
+
+/**
+ * The purge tags of an event, as the kernel computes them (expGraphQLEvents::purgeTags): `c<object>`, `l<node>` of
+ * its locations, `pl<parent>`, `l<parent>` and `p<parent>` of their parents and of both parents of a move, `p<node>` of
+ * every node of its paths, and `dq` for the kinds that change content; `ez-all` for a cache clear; for an event of a
+ * package the tags its package named; nothing for any other kind. Webhooks and subscriptions carry them as purgeTags.
+ *
+ * @param event - An event of the journal.
+ * @returns The tags, in the kernel's order.
+ *
+ * @example
+ * ```ts
+ * import { createMockServer, purgeTags } from '@exponentialcms/mock';
+ *
+ * const mock = createMockServer();
+ * const event = mock.emitEvent({ event: 'clear', data: { scope: 'content' } });
+ * purgeTags(event); // ['ez-all']
+ * ```
+ */
+export function purgeTags(event: MockEvent): string[] {
+  if (event.event === 'clear') return ['ez-all'];
+  if (isPackageKind(event.event)) return [...event.tags];
+  if (!CONTENT_KINDS.includes(event.event)) return [];
+  const tags = new Set<string>();
+  for (const id of [...(event.objectId !== null ? [event.objectId] : []), ...event.objectIds]) if (id > 0) tags.add(`c${id}`);
+  for (const id of [...event.nodeIds, ...(event.mainNodeId !== null ? [event.mainNodeId] : [])]) if (id > 0) tags.add(`l${id}`);
+  const parents = [...event.parentNodeIds, ...(event.oldParentNodeId !== null ? [event.oldParentNodeId] : []), ...(event.newParentNodeId !== null ? [event.newParentNodeId] : [])];
+  for (const id of parents) {
+    if (id > 0) {
+      tags.add(`pl${id}`);
+      tags.add(`l${id}`);
+      tags.add(`p${id}`);
+    }
+  }
+  for (const path of event.pathStrings) {
+    for (const part of path.split('/')) if (/^\d+$/.test(part) && Number(part) > 1) tags.add(`p${Number(part)}`);
+  }
+  tags.add('dq');
+  return [...tags];
+}
+
 /**
  * The body of a webhook request (Payload=event), byte for byte as the kernel writes it:
  *
@@ -245,9 +295,13 @@ export function webhookBody(event: MockEvent, webhook: string, delivery: string,
     oldParentNodeId: event.oldParentNodeId,
     newParentNodeId: event.newParentNodeId,
     mutation: event.mutation,
+    migration: event.migration,
+    objectIds: event.objectIds,
+    // what a receiver purges, from the record (which also knows the paths the public fields leave out)
+    purgeTags: purgeTags(event),
   };
-  if (event.migration !== null) contentEvent['migration'] = event.migration;
-  if (Object.keys(event.data).length > 0) contentEvent['data'] = event.data;
+  // the fields of a package event or a cache clear; a core event's payload has none (as expGraphQLEvents::publicFields)
+  if (isPackageKind(event.event) || event.event === 'clear') contentEvent['data'] = event.data;
   return JSON.stringify({ data: { contentEvent }, extensions: { schema: 'exp-graphql-webhook/1', webhook, delivery, attempt } });
 }
 

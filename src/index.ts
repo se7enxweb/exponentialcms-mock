@@ -34,7 +34,7 @@ export { MockOidcProvider, OIDC_PREFIX } from './oidc.js';
 export type { MockIdTokenFault, MockOidcClient, MockOidcOptions, MockOidcUser } from './oidc.js';
 export { ERROR_CODES, MockApiError } from './errors.js';
 export type { ErrorCode, ErrorEntry } from './errors.js';
-export { KERNEL_KINDS, RECIPIENT_KINDS, webhookBody } from './journal.js';
+export { KERNEL_KINDS, purgeTags, RECIPIENT_KINDS, webhookBody } from './journal.js';
 export type { DeliverOptions, EventInput, NotificationCreated, WebhookDelivery, WebhookHandler } from './journal.js';
 export type { MockResolver, MockResolvers } from './resolvers.js';
 export type { ContentRef, MockContext } from './context.js';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient, createWebhookReceiver, verifyWebhook, webhookResponse, apiKey, type ContentEvent } from '@exponentialcms/client';
-import { startMockServer, webhookBody } from '../src/index.js';
+import { purgeTags, startMockServer, webhookBody } from '../src/index.js';
 import { BASE, WRITE_KEY, clientOf, demoMock, demoSite } from './helpers.js';
 
 const SECRET = 'test-signing-secret';
@@ -34,7 +34,11 @@ test('webhooks: signed as the kernel signs them, received by the client receiver
 
   const deliveries = await mock.webhooks.deliver(handler, { secret: SECRET, kinds: ['update', 'move'] });
   assert.deepEqual(deliveries.map((d) => [d.event, d.status]), [['update', 204], ['move', 204]]);
-  assert.deepEqual(purged, [['c51', 'l61', 'pl60', 'l60'], ['c52', 'l62', 'pl64', 'l64', 'pl60', 'l60']]);
+  // the kernel's purge tags (purgeTags in the body): the parents' lists (pl, l, p), every node of the paths (p), search (dq)
+  assert.deepEqual(purged, [
+    ['c51', 'l61', 'pl60', 'l60', 'p60', 'p2', 'p61', 'dq'],
+    ['c52', 'l62', 'pl64', 'l64', 'p64', 'pl60', 'l60', 'p60', 'p2', 'p62', 'dq'],
+  ]);
   // nothing new: nothing sent
   assert.deepEqual(await mock.webhooks.deliver(handler, { secret: SECRET }), []);
 
@@ -44,7 +48,7 @@ test('webhooks: signed as the kernel signs them, received by the client receiver
   assert.equal(first.request.headers['X-Exponential-Webhook'], 'mock');
   assert.match(first.request.headers['X-Exponential-Signature'] ?? '', /^sha256=[0-9a-f]{64}$/);
   const body = JSON.parse(first.request.body) as { data: { contentEvent: ContentEvent }; extensions: Record<string, unknown> };
-  assert.deepEqual(Object.keys(body.data.contentEvent), ['id', 'event', 'time', 'objectId', 'remoteId', 'version', 'classIdentifier', 'name', 'language', 'languages', 'nodeIds', 'mainNodeId', 'parentNodeIds', 'oldParentNodeId', 'newParentNodeId', 'mutation']);
+  assert.deepEqual(Object.keys(body.data.contentEvent), ['id', 'event', 'time', 'objectId', 'remoteId', 'version', 'classIdentifier', 'name', 'language', 'languages', 'nodeIds', 'mainNodeId', 'parentNodeIds', 'oldParentNodeId', 'newParentNodeId', 'mutation', 'migration', 'objectIds', 'purgeTags']);
   assert.deepEqual(body.extensions, { schema: 'exp-graphql-webhook/1', webhook: 'mock', delivery: first.deliveryId, attempt: 1 });
   assert.deepEqual(
     await verifyWebhook({ secret: SECRET, timestamp: first.request.headers['X-Exponential-Timestamp'], signature: first.request.headers['X-Exponential-Signature'], body: first.request.body }),
@@ -248,4 +252,20 @@ test('notification.created (feature set notifications): its recipient alone hear
   }, { secret: SECRET, kinds: ['notification.created', 'mutation'] });
   assert.equal(sent.length, 1);
   assert.ok(sent.every((body) => !body.includes('notification.created')), 'no webhook carries a notification');
+});
+
+test('purgeTags: as the kernel computes them, in the webhook body and on the subscription field', async () => {
+  const mock = demoMock();
+  const writer = clientOf(mock, { key: WRITE_KEY });
+  await writer.request('mutation { updateContent(id: 51, fields: [{ identifier: "title", value: "Changed" }]) { status } }');
+  const [update] = mock.events(['update']);
+  assert.ok(update);
+  assert.deepEqual(purgeTags(update), ['c51', 'l61', 'pl60', 'l60', 'p60', 'p2', 'p61', 'dq']);
+  const body = JSON.parse(webhookBody(update, 'front', 'd1', 1)) as { data: { contentEvent: Record<string, unknown> } };
+  assert.deepEqual(body.data.contentEvent['purgeTags'], purgeTags(update));
+  assert.equal(body.data.contentEvent['pathStrings'], undefined, 'the paths stay out of the public event');
+  // a cache clear, a package's kind with its own tags, and a kind that changes no content
+  assert.deepEqual(purgeTags(mock.emitEvent({ event: 'clear', data: { scope: 'content' } })), ['ez-all']);
+  assert.deepEqual(purgeTags(mock.emitEvent({ event: 'layout.publish', tags: ['lay12'], data: { layoutId: 12 } })), ['lay12']);
+  assert.deepEqual(purgeTags(mock.emitEvent({ event: 'ping' })), []);
 });
