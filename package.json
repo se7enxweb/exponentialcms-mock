@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/mock",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "An in-memory mock of Exponential's GraphQL API for unit and end-to-end tests: real GraphQL execution against the site's schema, fixture and generated content, mutations, cache tags, persisted queries, keys, faults, subscriptions and signed webhooks, with a fetch and an HTTP server.",
   "keywords": [
     "exponential",
@@ -68,7 +68,7 @@
     "graphql": "^16.11.0"
   },
   "peerDependencies": {
-    "@exponentialcms/client": "^1.0.0"
+    "@exponentialcms/client": "^1.0.2"
   },
   "peerDependenciesMeta": {
     "@exponentialcms/client": {
@@ -81,10 +81,10 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#378605dfd8cb63299cffa4bc430923178e505ab4",
-    "@exponentialcms/codegen": "github:se7enxweb/exponentialcms-codegen#b734dedd735b93a5d021718c859c19f2aad4bcb7",
-    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#972ff24043e005be710c6d7772b069b8c6cb6687",
-    "@exponentialcms/write": "github:se7enxweb/exponentialcms-write#cb8841b7b6eea1fc35161a6c7d4bb9ce441f74c4",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/codegen": "^1.0.2",
+    "@exponentialcms/query": "^1.0.2",
+    "@exponentialcms/write": "^1.0.2",
     "@types/node": "20.19.43",
     "eslint": "10.16.0",
     "typescript": "5.9.3",

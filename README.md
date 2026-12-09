@@ -17,9 +17,6 @@ webhooks, plus the feature sets `forms` and `commerce` of the REST API contract.
 
 ## Install
 
-> Not on npm yet: until the first release, install it from GitHub
-> (`npm i -D github:se7enxweb/exponentialcms-mock`).
-
 ```sh
 npm i @exponentialcms/mock @exponentialcms/client --save-dev
 ```
