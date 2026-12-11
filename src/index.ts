@@ -10,7 +10,7 @@
  */
 
 export { createMockServer, MockServer } from './server.js';
-export type { FaultOptions, MockLimits, MockRateLimits, MockRequestRecord, MockServerOptions, RequestMatch } from './server.js';
+export type { FaultOptions, MockFaults, MockLimits, MockRateLimits, MockRequestRecord, MockServerOptions, RequestMatch } from './server.js';
 export { startMockServer } from './http.js';
 export type { RunningMockServer, StartMockServerOptions } from './http.js';
 export { exampleSite, mockSite, ContentBuilder, SiteBuilder, DEFAULT_SECTIONS, DEFAULT_STATE_GROUPS, DEFAULT_USERS, LANGUAGE_NAMES } from './site.js';

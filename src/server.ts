@@ -303,6 +303,39 @@ export interface FaultOptions {
   match?: (request: Request) => boolean;
 }
 
+/**
+ * The faults of a mock ({@link MockServer.faults}): each queues a faulted answer for the next `times` requests and
+ * returns the mock, so calls chain. `Self` is the mock's own type (a subclass stays itself).
+ *
+ * @example
+ * ```ts
+ * import type { MockFaults, MockServer } from '@exponentialcms/mock';
+ *
+ * const faults: MockFaults<MockServer> = mock.faults;
+ * faults.serverError({ status: 503 }).faults.rateLimit({ retryAfter: 1 });
+ * ```
+ */
+export interface MockFaults<Self> {
+  /** An HTTP error (default 503) with an optional body and headers. */
+  serverError(options?: FaultOptions & { status?: number; body?: string; headers?: Record<string, string> }): Self;
+  /** Any answer of yours (a 200 that is not JSON, a 404 page). */
+  respond(status: number, body: string, options?: FaultOptions & { headers?: Record<string, string> }): Self;
+  /** 429 RATE_LIMITED with Retry-After (seconds, default 1). */
+  rateLimit(options?: FaultOptions & { retryAfter?: number }): Self;
+  /** The request shield's challenge: 429 with the header Request-Shield-Challenge and an HTML page. */
+  shieldChallenge(options?: FaultOptions): Self;
+  /** A network error: the fetch rejects (the HTTP server drops the connection). */
+  networkError(options?: FaultOptions): Self;
+  /** No answer until the request is aborted (a client's timeout), or for `ms` milliseconds before the real answer. */
+  timeout(options?: FaultOptions & { ms?: number }): Self;
+  /** The real answer, `ms` milliseconds late. */
+  delay(ms: number, options?: FaultOptions): Self;
+  /** Drops every fault not used yet. */
+  clear(): void;
+  /** How many faulted answers are still waiting. */
+  pending(): number;
+}
+
 type Fault =
   | { kind: 'status'; status: number; body: string; headers: Record<string, string> }
   | { kind: 'rate-limit'; retryAfter: number }
@@ -1349,8 +1382,10 @@ export class MockServer {
    *   mock.faults.serverError({ status: 503, times: 2 });  // two 503s, then the real answer
    *   mock.faults.rateLimit({ retryAfter: 1 });            // 429 RATE_LIMITED with Retry-After: 1
    *   mock.faults.timeout();                               // no answer until the request is aborted
+   *
+   * Typed by {@link MockFaults} (an object type literal with `this` in it would make invalid declarations).
    */
-  readonly faults = {
+  readonly faults: MockFaults<this> = {
     /** An HTTP error (default 503) with an optional body and headers. */
     serverError: (options: FaultOptions & { status?: number; body?: string; headers?: Record<string, string> } = {}): this =>
       this.addFault({ kind: 'status', status: options.status ?? 503, body: options.body ?? 'Service Unavailable', headers: options.headers ?? {} }, options),
