@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.3 (2026-12-10)
+
+- Fixed: Wish list items carry `count`, as the kernel answers them (`ezwishlist` `item_count`, 1 when an item is
+  added) and as the reference OpenAPI document of @exponentialcms/api requires (`CommerceWishlistItem.count`). The
+  contract test of @exponentialcms/commerce found it missing.
+- Published without an npm provenance attestation: the publish token stages versions only and GitHub-hosted CI was
+  stalled, so with the owner's approval it was packed from the tag v1.0.3 and staged from the build host
+  (`npm stage publish --provenance=false`).
+
 ## 1.0.2 (2026-12-09)
 
 The first release on npm. The GitHub tag v1.0.0 marks an earlier state of this work and was never published
