@@ -273,9 +273,10 @@ test('commerce.wishlist: signed-in users, once per product, with the price now',
   assert.equal((await call(mock, 'GET', '/wishlist')).status, 401);
   await call(mock, 'POST', '/wishlist/items', { nodeId: 61 }, buyer);
   const twice = await call(mock, 'POST', '/wishlist/items', { nodeId: 61 }, buyer);
-  const items = twice.json['items'] as { id: number; nodeId: number; price: { incVat: number } }[];
+  const items = twice.json['items'] as { id: number; nodeId: number; count: number; price: { incVat: number } }[];
   assert.equal(items.length, 1);
   assert.equal(items[0]?.nodeId, 61);
+  assert.equal(items[0]?.count, 1, 'the count the kernel answers (item_count, 1 when added)');
   assert.equal(items[0]?.price.incVat, 119);
   assert.deepEqual((await call(mock, 'DELETE', `/wishlist/items/${String(items[0]?.id)}`, undefined, buyer)).json['items'], []);
   assert.equal((await call(mock, 'DELETE', '/wishlist/items/999', undefined, buyer)).status, 404);
