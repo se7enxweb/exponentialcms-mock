@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/mock",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "An in-memory mock of Exponential's GraphQL API for unit and end-to-end tests: real GraphQL execution against the site's schema, fixture and generated content, mutations, cache tags, persisted queries, keys, faults, subscriptions and signed webhooks, with a fetch and an HTTP server.",
   "keywords": [
     "exponential",
