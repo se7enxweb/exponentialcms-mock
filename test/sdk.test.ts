@@ -48,7 +48,10 @@ test('client: request, execute with cache tags and schema hash, siteaccess and k
   await clientOf(mock, { key: WRITE_KEY }).request('mutation { updateContent(id: 54, fields: [{ identifier: "name", value: "About us" }]) { status } }');
   const update = mock.events(['update'])[0];
   assert.ok(update);
-  assert.ok(tagsForEvent(update).every((tag) => tag === 'pl2' || tag === 'l2' || result.cacheTags.includes(tag)));
+  // the content's own tags were on the answer; the parent's list (pl2, l2, p2) and search (dq) purge other answers
+  const tags = tagsForEvent(update);
+  for (const tag of ['c54', 'l64']) assert.ok(tags.includes(tag) && result.cacheTags.includes(tag), tag);
+  assert.deepEqual(tags.filter((tag) => !['c54', 'l64'].includes(tag)).sort(), ['dq', 'l2', 'p2', 'p64', 'pl2']);
 });
 
 test('query: nodeQuery with children, childrenQuery and searchQuery are valid and answered', async () => {

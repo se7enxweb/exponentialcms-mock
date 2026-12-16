@@ -159,6 +159,8 @@ interface Wish {
   id: number;
   objectId: number;
   name: string;
+  /** how many the list keeps of it (ezwishlist item_count): 1 when added, as the kernel stores it */
+  count: number;
   options: Line['options'];
 }
 
@@ -906,6 +908,7 @@ function wishlistAnswer(call: Call, items: Wish[]) {
         objectId: w.objectId,
         nodeId: readable ? node.id : null,
         name: w.name,
+        count: w.count,
         options: w.options.map((o) => ({ name: o.name, value: o.value, additionalPrice: 0 })),
         price: readable && product ? priceAnswer(ctx, settings, product, false) : null,
       };
@@ -928,7 +931,7 @@ function wishlistAdd(call: Call): CommerceAnswer {
   const options = chosenOptions(found, call.input);
   const list = wishlist(call);
   if (!(options.length === 0 && list.some((w) => w.objectId === found.object.id && w.options.length === 0))) {
-    list.push({ id: stateOf(call.ctx).nextLine++, objectId: found.object.id, name: nameOf(call.ctx, found.object), options });
+    list.push({ id: stateOf(call.ctx).nextLine++, objectId: found.object.id, name: nameOf(call.ctx, found.object), count: 1, options });
   }
   return ok(wishlistAnswer(call, list), true);
 }

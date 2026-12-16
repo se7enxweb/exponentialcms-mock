@@ -33,6 +33,7 @@ import {
 } from './context.js';
 import { MockApiError } from './errors.js';
 import { layoutForPath, layoutQuery, layoutValue } from './layouts.js';
+import { purgeTags } from './journal.js';
 import { mutationResolvers, verifyPreviewToken } from './mutations.js';
 import { excerpt, htmlFromXml, isEmptyRichText, safeUrl, storedLinks, textFromXml, type StoredLink } from './richtext.js';
 import type { MockEvent, MockNode, MockObject, MockTag } from './types.js';
@@ -818,6 +819,7 @@ function eventFields(): Record<string, MockResolver> {
   return {
     data: (source) => Object.entries((source as MockEvent).data).map(([name, value]) => (Array.isArray(value) ? { name, value: null, values: value.map(String) } : { name, value: value === null ? null : String(value), values: null })),
     event: (source) => String((source as MockEvent).event).replace(/\./g, '_'),
+    purgeTags: (source) => purgeTags(source as MockEvent),
     content: (source, args, ctx) => {
       const event = source as MockEvent;
       if (event.objectId === null || event.event === 'trash' || event.event === 'delete') return null;

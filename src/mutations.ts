@@ -128,6 +128,8 @@ function note(ctx: MockContext, kind: string, object: MockObject, extra: Partial
     migration: null,
     objectIds: [],
     data: {},
+    pathStrings: nodes.map((n) => ctx.store.pathString(n.id)),
+    tags: [],
     sectionId: object.sectionId,
     ...extra,
   });

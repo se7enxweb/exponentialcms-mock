@@ -1,10 +1,33 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 (2026-12-10)
+
+- Fixed: The declarations type-check in projects with `skipLibCheck: false`. `MockServer.faults` is typed by the new
+  exported interface `MockFaults<Self>` (`faults: MockFaults<this>`); 1.0.3 wrote its type as an object type literal
+  with `this` in it, which TypeScript cannot read back (TS2526 in `dist/esm/server.d.ts` and `dist/cjs/server.d.ts`).
+  Calls still return the mock itself, a subclass included. The release gates now type-check every packed declaration
+  file with `skipLibCheck: false`.
+- Published from GitHub-hosted CI with an npm provenance attestation.
+
+## 1.0.3 (2026-12-10)
+
+- Fixed: Wish list items carry `count`, as the kernel answers them (`ezwishlist` `item_count`, 1 when an item is
+  added) and as the reference OpenAPI document of @exponentialcms/api requires (`CommerceWishlistItem.count`). The
+  contract test of @exponentialcms/commerce found it missing.
+- Published without an npm provenance attestation: the publish token stages versions only and GitHub-hosted CI was
+  stalled, so with the owner's approval it was packed from the tag v1.0.3 and staged from the build host
+  (`npm stage publish --provenance=false`).
+
+## 1.0.2 (2026-12-09)
 
 The first release on npm. The GitHub tag v1.0.0 marks an earlier state of this work and was never published
 to npm; everything since the start of the package is listed here.
 
+- Added: Events carry `purgeTags` as the kernel computes them (`c`, `l`, the parents' `pl`/`l`/`p`, `p` of every node of
+  the paths, `dq`; `ez-all` for a clear; a package's own tags), in the webhook body and on the subscription field
+  `ContentEvent.purgeTags`; `purgeTags(event)` is exported. The webhook body has the kernel's fields in its order
+  (`migration` and `objectIds` always, `data` only for a package's kind or a clear). The development pin of
+  @exponentialcms/client follows its main branch (378605d).
 - Added: `docs/api-reference.md`, generated from the TSDoc of every export (`npm run docs:api`); every export has a
   summary and a type-checked example, and `npm run docs:check` (run in CI) type-checks every TypeScript block of the
   README, the guide and the reference against the built package.
