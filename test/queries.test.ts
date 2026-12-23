@@ -228,8 +228,8 @@ test('rights: hidden locations and sections the user may not read are null and l
   assert.deepEqual(await signed.request(q), { hidden: null, staff: { id: 56 } });
 });
 
-test('contentClasses: INTROSPECTION_DISABLED for anonymous requests, the classes for a key', async () => {
-  const mock = demoMock();
+test('contentClasses: INTROSPECTION_DISABLED for anonymous requests with signed-in, the classes for a key', async () => {
+  const mock = demoMock({ introspection: 'signed-in' });
   const { json } = await post(mock, { query: '{ contentClasses { identifier } }' });
   assert.deepEqual(codes(json), ['INTROSPECTION_DISABLED']);
   assert.deepEqual((json['errors'] as { path: unknown[] }[])[0]?.path, ['contentClasses']);
@@ -242,12 +242,12 @@ test('contentClasses: INTROSPECTION_DISABLED for anonymous requests, the classes
   const image = classes.contentClasses[1]?.fields.find((f) => f.identifier === 'image');
   assert.equal(image?.graphqlType, 'Content');
   assert.equal(image?.datatype, 'ezobjectrelation');
-  const open = await clientOf(demoMock({ introspection: 'enabled' })).request<{ contentClasses: unknown[] }>('{ contentClasses { identifier } }');
+  const open = await clientOf(demoMock()).request<{ contentClasses: unknown[] }>('{ contentClasses { identifier } }');
   assert.equal(open.contentClasses.length, 5);
 });
 
 test('introspection, depth and complexity are checked before the query runs', async () => {
-  const mock = demoMock();
+  const mock = demoMock({ introspection: 'signed-in' });
   const schema = await post(mock, { query: '{ __schema { queryType { name } } }' });
   assert.deepEqual(codes(schema.json), ['INTROSPECTION_DISABLED']);
   assert.equal(schema.headers.get('X-Exponential-Cache-Tags'), 'ez-all');

@@ -131,7 +131,7 @@ test('write: every mutation of the writer against the mock', async () => {
 
 test('codegen: fetchDescription reads contentClasses from the mock, generate writes the types', async () => {
   const { fetchDescription, generate } = await loadSdk<CodegenModule>('codegen');
-  const mock = demoMock();
+  const mock = demoMock({ introspection: 'signed-in' });
   await assert.rejects(fetchDescription({ url: BASE, fetch: mock.fetch }), /INTROSPECTION_DISABLED/);
   const description = await fetchDescription({ url: BASE, apiKey: READ_KEY, fetch: mock.fetch });
   assert.deepEqual(description.classes.map((c) => c.identifier), ['folder', 'article', 'image', 'user', 'feedback_form']);

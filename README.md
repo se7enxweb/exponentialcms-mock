@@ -122,7 +122,7 @@ of a fresh Exponential site. The most used:
 | `siteaccesses` | `MockSiteaccess[]` | one, `site` | what `X-Siteaccess` names: languages, root node, enabled, mutations |
 | `keys` | `MockKey[]` | none | API keys (`expk_...`) and OAuth tokens it accepts, with scopes, siteaccesses and user |
 | `baseUrl` | `string` | `https://www.example.com` | the scheme and host of addresses in answers |
-| `introspection` | `'signed-in' \| 'enabled' \| 'disabled'` | `'signed-in'` | who may read the schema |
+| `introspection` | `'signed-in' \| 'enabled' \| 'disabled'` | `'enabled'` | who may read the schema |
 | `mutations`, `anonymousMutations`, `anonymousSubscriptions` | `boolean` | `true`, `false`, `false` | graphql.ini switches |
 | `persistedQueries`, `persistedQueriesOnly`, `automaticPersistedQueries` | see the reference | none, `'disabled'`, `'signed-in'` | persisted queries |
 | `limits` | `MockLimits` | depth 12, complexity 1000, lists 25/100 | query limits |

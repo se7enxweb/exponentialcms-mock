@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: `introspection` defaults to `'enabled'`, as the kernel's `graphql.ini [GraphQLSettings] Introspection`
+  does since 6.0.15: `contentClasses` and `__schema` answer an anonymous request. `introspection: 'signed-in'` keeps
+  the former behaviour. The live contract test found the mock refusing what the real site answers.
+
 ## 1.0.4 (2026-12-10)
 
 - Fixed: The declarations type-check in projects with `skipLibCheck: false`. `MockServer.faults` is typed by the new

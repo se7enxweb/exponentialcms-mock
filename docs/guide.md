@@ -150,8 +150,8 @@ Every root query of the kernel answers: `node`, `content` (and `content(id, vers
   `year` and `author`.
 - Languages: the siteaccess's languages pick the translation; `language` asks for another and falls back when the
   object has none; `language` and `languages` of the content say what was read.
-- `contentClasses` and `__schema` need a signed-in request (`INTROSPECTION_DISABLED` otherwise), or
-  `introspection: 'enabled'`.
+- `contentClasses` and `__schema` answer every request (`introspection: 'enabled'`, the kernel's default since
+  6.0.15); with `introspection: 'signed-in'` they need a signed-in request (`INTROSPECTION_DISABLED` otherwise).
 - Depth (12) and complexity (1000) are checked before a query runs, with the kernel's counting.
 
 ### Siteaccesses

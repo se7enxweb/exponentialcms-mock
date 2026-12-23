@@ -120,7 +120,7 @@ export interface MockServerOptions {
   keys?: MockKey[];
   /** The scheme and host of addresses in answers (default https://www.example.com). */
   baseUrl?: string;
-  /** Who may read the schema (Introspection): signed-in (default), enabled or disabled. */
+  /** Who may read the schema (Introspection): enabled (default, as the kernel since 6.0.15), signed-in or disabled. */
   introspection?: 'signed-in' | 'enabled' | 'disabled';
   /** Mutations are on (MutationsEnabled, default true). */
   mutations?: boolean;
@@ -889,7 +889,7 @@ export class MockServer {
   }
 
   private context(siteaccess: ResolvedSiteaccess, identity: Identity, requestId: string, address = 'local'): MockContext {
-    const mode = this.options.introspection ?? 'signed-in';
+    const mode = this.options.introspection ?? 'enabled';
     return {
       store: this.store,
       settings: this.settings,
@@ -1036,7 +1036,7 @@ export class MockServer {
     }
     const fragments = document.definitions.filter((d): d is FragmentDefinitionNode => d.kind === Kind.FRAGMENT_DEFINITION);
     const walk = makeWalk(this.schema, fragments, params.variables ?? {}, this.settings.defaultListLimit, this.settings.maxListLimit);
-    const mode = this.options.introspection ?? 'signed-in';
+    const mode = this.options.introspection ?? 'enabled';
     const allowed = mode === 'enabled' || (mode === 'signed-in' && !identity.user.anonymous);
     const schemaField = introspectionField(walk, operation.selectionSet);
     if (schemaField && !allowed) {
