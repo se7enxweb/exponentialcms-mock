@@ -423,7 +423,7 @@ interface MockServerOptions {
 | `siteaccesses?` | `MockSiteaccess[]` |  | The siteaccesses (default: one, site, with the site's first language and the root node 2). |
 | `keys?` | `MockKey[]` |  | API keys and OAuth tokens the mock accepts. |
 | `baseUrl?` | `string` |  | The scheme and host of addresses in answers (default https://www.example.com). |
-| `introspection?` | `'signed-in' \| 'enabled' \| 'disabled'` |  | Who may read the schema (Introspection): signed-in (default), enabled or disabled. |
+| `introspection?` | `'signed-in' \| 'enabled' \| 'disabled'` |  | Who may read the schema (Introspection): enabled (default, as the kernel since 6.0.15), signed-in or disabled. |
 | `mutations?` | `boolean` |  | Mutations are on (MutationsEnabled, default true). |
 | `anonymousMutations?` | `boolean` |  | Anonymous requests may send mutations (AnonymousMutations, default false). |
 | `anonymousSubscriptions?` | `boolean` |  | Anonymous requests may subscribe (AnonymousSubscriptions, default false). |
